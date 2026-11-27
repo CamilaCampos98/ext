@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261104.v2">
+    <link rel="stylesheet" href="styles.css?v=20261127.v1">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -724,10 +724,11 @@
     </div>
 
     <div class="sheet" id="mealSheet" aria-hidden="true">
-      <div class="sheet-card nap-start-card">
+      <div class="sheet-card nap-start-card" id="mealFormCard">
         <button class="icon-button close" id="closeMeal" type="button" aria-label="Fechar">x</button>
         <p class="label">Alimentação</p>
         <h2>O que comeu?</h2>
+        <button class="food-catalog-entry" id="openFoodCatalog" type="button"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Catálogo de alimentos e como oferecer <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
         <label class="start-time-panel" for="mealTime">
           Horário
           <input id="mealTime" type="datetime-local">
@@ -749,6 +750,26 @@
         </label>
         <button class="primary full-width" id="saveMeal" type="button">Salvar alimentação</button>
         <p class="fineprint" id="mealError" role="alert"></p>
+      </div>
+      <div class="sheet-card food-catalog-card" id="foodCatalogCard" hidden>
+        <button class="icon-button close" id="closeFoodCatalog" type="button" aria-label="Fechar">x</button>
+        <button class="text-button food-catalog-back" id="backToMeal" type="button">← Voltar ao registro</button>
+        <p class="label">Alimentação</p>
+        <h2>Catálogo de alimentos</h2>
+        <p class="fineprint">Ideias de preparo para a fase de introdução alimentar. Adapte a textura à habilidade da Lívia e às orientações do pediatra.</p>
+        <label for="foodCatalogSearch">Buscar alimento
+          <input id="foodCatalogSearch" type="search" placeholder="Ex.: arroz, feijão, banana" autocomplete="off">
+        </label>
+        <label for="foodCatalogCategory">Grupo
+          <select id="foodCatalogCategory"></select>
+        </label>
+        <p class="food-catalog-count" id="foodCatalogCount" aria-live="polite"></p>
+        <div class="food-catalog-list" id="foodCatalogList"></div>
+        <div class="food-catalog-safety">
+          <strong>Antes de oferecer</strong>
+          <p>Ela deve estar sentada, acordada e sempre supervisionada. Evite alimentos pequenos inteiros, duros ou redondos, açúcar e mel. Mantenha as mamadas conforme a rotina dela.</p>
+        </div>
+        <p class="fineprint food-catalog-sources">Orientações gerais: <a href="https://www.gov.br/saude/pt-br/composicao/saps/promocao-da-saude/guias-alimentares/publicacoes/guia_da_crianca_2019.pdf/view" target="_blank" rel="noopener noreferrer">Guia Alimentar do Ministério da Saúde</a> e <a href="https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/choking-hazards.html" target="_blank" rel="noopener noreferrer">CDC — prevenção de engasgos</a>.</p>
       </div>
     </div>
 
@@ -865,7 +886,8 @@
     <script src="pumping-calculations.js?v=20260928.3" defer></script>
     <script src="stock-pots.js?v=20260928.3" defer></script>
     <script src="meal-menu.js?v=20261028.v1" defer></script>
+    <script src="food-catalog.js?v=20261127.v1" defer></script>
     <script src="meal-schedule.js?v=20261104.v2" defer></script>
-    <script src="app.js?v=20261104.v2" defer></script>
+    <script src="app.js?v=20261127.v1" defer></script>
   </body>
 </html>

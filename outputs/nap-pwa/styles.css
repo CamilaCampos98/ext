@@ -384,6 +384,23 @@ main {
 .meal-timing-list li.is-done > span { color: #9ee6d3; }
 .meal-timing-list li.is-unavailable > span, .meal-timing-list li.is-passed > span { color: var(--muted); font-size: .78rem; }
 .meal-timing-note { margin: 0; }
+.food-catalog-entry { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 48px; margin: 14px 0 18px; padding: 10px 13px; border: 1px solid rgba(168,216,240,.35); border-radius: 12px; background: rgba(168,216,240,.09); color: var(--accent-strong); text-align: left; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
+.food-catalog-entry .fa-chevron-right { margin-left: auto; }
+.food-catalog-card[hidden], .nap-start-card[hidden] { display: none !important; }
+.food-catalog-card h2 { margin-bottom: 6px; }
+.food-catalog-back { margin-bottom: 8px; }
+.food-catalog-card label { display: block; margin-top: 14px; }
+.food-catalog-card input, .food-catalog-card select { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: #101832; color: var(--ink); font: inherit; }
+.food-catalog-count { margin: 16px 0 8px; color: var(--muted); font-size: .83rem; }
+.food-catalog-list { display: grid; gap: 10px; }
+.food-catalog-item { padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: rgba(168,216,240,.06); }
+.food-catalog-item small { color: var(--accent); }
+.food-catalog-item h3 { margin: 4px 0 6px; font-size: 1rem; }
+.food-catalog-item p { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.food-catalog-safety { margin-top: 16px; padding: 13px; border-radius: 12px; background: rgba(168,216,240,.1); }
+.food-catalog-safety p { margin: 5px 0 0; font-size: .83rem; line-height: 1.45; }
+.food-catalog-sources { margin: 14px 0 0; }
+.food-catalog-sources a { color: var(--accent-strong); }
 .meal-suggestion { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid rgba(168,216,240,.28); border-radius: 12px; background: rgba(168,216,240,.08); color: var(--ink); font-size: .9rem; cursor: pointer; }
 .meal-suggestion input { width: 18px; min-width: 18px; height: 18px; min-height: 18px; margin: 1px 0 0; accent-color: #a8d8f0; }
 #mealOtherField[hidden] { display: none; }

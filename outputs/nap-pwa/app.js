@@ -1,9 +1,10 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261104.v2";
+const APP_VERSION = "20261127.v1";
 const SleepCalculations = window.SonecaSleepCalculations;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
+const FoodCatalog = window.SonecaFoodCatalog;
 const MealSchedule = window.SonecaMealSchedule;
 const LIVIA_VERIFIED_BIRTH_DATE = "2026-03-26";
 const CIRCLE_LENGTH = 314;
@@ -404,6 +405,15 @@ const els = {
   saveFeeding: document.querySelector("#saveFeeding"),
   feedingError: document.querySelector("#feedingError"),
   mealSheet: document.querySelector("#mealSheet"),
+  mealFormCard: document.querySelector("#mealFormCard"),
+  foodCatalogCard: document.querySelector("#foodCatalogCard"),
+  openFoodCatalog: document.querySelector("#openFoodCatalog"),
+  closeFoodCatalog: document.querySelector("#closeFoodCatalog"),
+  backToMeal: document.querySelector("#backToMeal"),
+  foodCatalogSearch: document.querySelector("#foodCatalogSearch"),
+  foodCatalogCategory: document.querySelector("#foodCatalogCategory"),
+  foodCatalogCount: document.querySelector("#foodCatalogCount"),
+  foodCatalogList: document.querySelector("#foodCatalogList"),
   mealScheduleList: document.querySelector("#mealScheduleList"),
   mealScheduleNote: document.querySelector("#mealScheduleNote"),
   closeMeal: document.querySelector("#closeMeal"),
@@ -951,6 +961,11 @@ function bindEvents() {
     if (event.target === els.mealSheet) toggleMealSheet(false);
   });
   els.closeMeal.addEventListener("click", () => toggleMealSheet(false));
+  els.openFoodCatalog?.addEventListener("click", openFoodCatalog);
+  els.backToMeal?.addEventListener("click", backToMeal);
+  els.closeFoodCatalog?.addEventListener("click", () => toggleMealSheet(false));
+  els.foodCatalogSearch?.addEventListener("input", renderFoodCatalog);
+  els.foodCatalogCategory?.addEventListener("change", renderFoodCatalog);
   els.saveMeal.addEventListener("click", saveMeal);
   els.mealTime.addEventListener("change", renderMealSuggestions);
   els.mealType.addEventListener("change", renderMealSuggestions);
@@ -10278,6 +10293,8 @@ function toggleFeedingSheet(open) {
 }
 
 function openMealSheet() {
+  els.mealFormCard.hidden = false;
+  els.foodCatalogCard.hidden = true;
   els.mealTime.value = "";
   els.mealType.value = new Date().getHours() < 11 ? "morningSnack" : "lunch";
   renderMealTypeOptions();
@@ -10287,6 +10304,37 @@ function openMealSheet() {
   renderMealSuggestions();
   toggleMealSheet(true);
   els.mealSuggestions.querySelector("input:checked")?.focus();
+}
+
+function openFoodCatalog() {
+  if (!FoodCatalog) return;
+  els.foodCatalogCategory.innerHTML = '<option value="all">Todos os grupos</option>' + FoodCatalog.categories.map((category) =>
+    `<option value="${category.id}">${category.label}</option>`).join("");
+  els.foodCatalogSearch.value = "";
+  els.foodCatalogCategory.value = "all";
+  renderFoodCatalog();
+  els.mealFormCard.hidden = true;
+  els.foodCatalogCard.hidden = false;
+  els.foodCatalogSearch.focus();
+}
+
+function backToMeal() {
+  els.foodCatalogCard.hidden = true;
+  els.mealFormCard.hidden = false;
+  els.openFoodCatalog.focus();
+}
+
+function renderFoodCatalog() {
+  const foods = FoodCatalog.search(els.foodCatalogSearch.value, els.foodCatalogCategory.value);
+  const labels = Object.fromEntries(FoodCatalog.categories.map(({ id, label }) => [id, label]));
+  els.foodCatalogCount.textContent = `${foods.length} ${foods.length === 1 ? "alimento" : "alimentos"}`;
+  els.foodCatalogList.innerHTML = foods.length ? foods.map((food) => `
+    <article class="food-catalog-item">
+      <small>${escapeHtml(labels[food.category] || "")}</small>
+      <h3>${escapeHtml(food.name)}</h3>
+      <p>${escapeHtml(food.offer)}</p>
+    </article>
+  `).join("") : '<p class="fineprint">Nenhum alimento encontrado. Tente outro nome ou grupo.</p>';
 }
 
 function mealRulesControls() {
