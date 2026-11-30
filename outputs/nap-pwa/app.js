@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261130.v1";
+const APP_VERSION = "20261130.v3";
 const SleepCalculations = window.SonecaSleepCalculations;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
@@ -3031,7 +3031,7 @@ function renderMealSchedule(prediction) {
     .filter((nap) => !plannedNapOverlapsCompleted(nap, today))
     .forEach((nap) => sleepIntervals.push({ start: nap.start, end: Math.max(nap.end, nap.target + 55) }));
 
-  const suggestions = MealSchedule.schedule({
+  const suggestions = MealSchedule.dayRhythm({
     date: new Date(),
     now,
     dayStart: safeTimeToMinutes(state.dayStart || state.lastWake, 7 * 60),
@@ -3039,25 +3039,22 @@ function renderMealSchedule(prediction) {
     activeTypes: rules.activeTypes,
     completedMeals: mealsToday(),
     feedings: feedingsToday(),
-    history: state.meals,
-    wakeHistory: state.nights,
     sleepIntervals
   });
   els.mealScheduleList.innerHTML = suggestions.map((item) => {
     const detail = item.status === "done" ? "Registrado hoje"
-      : item.status === "passed" ? "Horário habitual passou"
-      : item.status === "unavailable" ? "Ajuste conforme a rotina"
-        : item.sleepPlacement === "before" ? "Antes da soneca"
-          : item.sleepPlacement === "after" ? "Após a soneca"
-          : item.movedForFeeding ? "Pelo menos 2h após a mamada"
-          : item.movedForNow ? "Recalculado para agora"
-            : item.source === "history" ? "Baseado no histórico" : "Estimado pela rotina";
+      : item.status === "passed" ? "Horário passou"
+        : item.status === "unavailable" ? "Sem encaixe antes da noite"
+          : item.movedForSleep ? "Após a soneca"
+            : item.kind === "feeding" ? "Referência; mamada em livre demanda"
+              : "Cerca de 2h após o anterior";
     const time = item.status === "passed" ? "Sem registro"
       : item.status === "unavailable" ? "Sem encaixe"
       : `${item.status === "suggested" ? "~" : ""}${minutesToTime(item.time)}`;
-    return `<li class="is-${item.status}"><div><strong>${mealTypeLabel(item.type)}</strong><small>${detail}</small></div><span>${time}</span></li>`;
+    const label = item.kind === "feeding" ? "Mamada" : mealTypeLabel(item.type);
+    return `<li class="is-${item.status}${item.kind === "feeding" ? " is-feeding" : ""}"><div><strong>${label}</strong><small>${detail}</small></div><span>${time}</span></li>`;
   }).join("");
-  els.mealScheduleNote.textContent = "Horários aproximados para organizar o dia. Observe os sinais de fome e saciedade; não substituem mamadas nem orientação pediátrica.";
+  els.mealScheduleNote.textContent = "Sequência aproximada de 2h para organizar o dia; após a soneca, continua ao acordar. Mamadas seguem em livre demanda e refeições respeitam fome e saciedade.";
 }
 
 function renderDayPlanner(prediction) {

@@ -116,5 +116,83 @@
     });
   }
 
-  return { schedule, historicalTime, mealTypes };
+  function dayRhythm(options) {
+    const now = Number(options.now);
+    const dayStart = Number(options.dayStart);
+    const nightStart = Number(options.nightStart);
+    if (![now, dayStart, nightStart].every(Number.isFinite) || nightStart <= dayStart) return [];
+    const active = mealTypes.filter((type) => options.activeTypes?.[type]);
+    if (!active.length) return [];
+    const blocked = (options.sleepIntervals || []).filter((interval) =>
+      Number.isFinite(interval.start) && Number.isFinite(interval.end) && interval.end > interval.start)
+      .sort((a, b) => a.start - b.start);
+    const afterSleep = (target) => {
+      let time = target;
+      for (const nap of blocked) {
+        if (time >= nap.start - 20 && time <= nap.end + 10) time = nap.end + 15;
+      }
+      return time;
+    };
+    const completed = new Map();
+    const actualMeals = (options.completedMeals || []).map((meal) => ({
+      kind: "meal", type: meal.mealType, time: clockMinutes(meal.at)
+    })).filter((meal) => active.includes(meal.type) && meal.time !== null && meal.time <= now);
+    actualMeals.forEach((meal) => {
+      if (!completed.has(meal.type) || meal.time > completed.get(meal.type).time) completed.set(meal.type, meal);
+    });
+    const actualFeedings = (options.feedings || []).map((feeding) => ({
+      kind: "feeding", time: clockMinutes(feeding.at)
+    })).filter((feeding) => feeding.time !== null && feeding.time <= now);
+    const events = [...actualMeals, ...actualFeedings].sort((a, b) => a.time - b.time);
+    const lastActual = events.at(-1);
+    const result = active.filter((type) => completed.has(type)).map((type) => ({
+      ...completed.get(type), status: "done"
+    }));
+    result.push(...actualFeedings.map((feeding) => ({ ...feeding, status: "done" })));
+
+    let anchor = lastActual;
+    if (!anchor) {
+      const firstFeeding = afterSleep(Math.max(dayStart, now + 10));
+      if (firstFeeding >= nightStart - 30) return result;
+      anchor = { kind: "feeding", time: firstFeeding };
+      result.push({ ...anchor, status: "suggested" });
+    }
+
+    for (const [index, type] of active.entries()) {
+      if (completed.has(type)) continue;
+      if (active.slice(index + 1).some((later) => completed.has(later))) {
+        result.push({ kind: "meal", type, status: "passed" });
+        continue;
+      }
+      const latest = type === "morningSnack" ? 12 * 60
+        : type === "lunch" ? Math.min(15 * 60 + 30, nightStart - 180)
+          : type === "afternoonSnack" && active.includes("dinner") ? nightStart - 150
+            : type === "dinner" ? nightStart - 45 : nightStart - 75;
+      if (anchor.kind === "meal") {
+        const feedingTarget = Math.max(anchor.time + 120, now + 10);
+        const feedingTime = afterSleep(feedingTarget);
+        if (feedingTime < nightStart - 30 && afterSleep(feedingTime + 120) < latest) {
+          anchor = { kind: "feeding", time: feedingTime };
+          result.push({ ...anchor, status: "suggested", movedForSleep: feedingTime > feedingTarget });
+        }
+      }
+      const mealTarget = Math.max(anchor.time + 120, now + 10);
+      const mealTime = afterSleep(mealTarget);
+      if (mealTime >= latest) {
+        result.push({ kind: "meal", type, status: type === "morningSnack" ? "passed" : "unavailable" });
+        continue;
+      }
+      anchor = { kind: "meal", type, time: mealTime };
+      result.push({ ...anchor, status: "suggested", movedForSleep: mealTime > mealTarget });
+    }
+    if (anchor.kind === "meal") {
+      const feedingTarget = Math.max(anchor.time + 120, now + 10);
+      const feedingTime = afterSleep(feedingTarget);
+      if (feedingTime < nightStart - 30) result.push({ kind: "feeding", status: "suggested", time: feedingTime,
+        movedForSleep: feedingTime > feedingTarget });
+    }
+    return result.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+  }
+
+  return { schedule, dayRhythm, historicalTime, mealTypes };
 });

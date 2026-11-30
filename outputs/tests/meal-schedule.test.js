@@ -176,3 +176,65 @@ test("lanche da tarde e jantar aparecem quando são ativados", () => {
   } });
   assert.deepEqual(result.map((item) => item.type), MealSchedule.mealTypes);
 });
+
+test("ritmo do dia alterna mamada e refeição a cada cerca de 2h", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 8 * 60,
+    nightStart: 19 * 60, feedings: [{ at: "2026-11-03T08:00:00" }] });
+  assert.deepEqual(result.filter((item) => item.time !== undefined)
+    .map(({ kind, type, time }) => [kind, type || "", time]), [
+      ["feeding", "", 8 * 60],
+      ["meal", "morningSnack", 10 * 60],
+      ["feeding", "", 12 * 60],
+      ["meal", "lunch", 14 * 60],
+      ["feeding", "", 16 * 60]
+    ]);
+});
+
+test("soneca atravessa o horário previsto e o ritmo continua após acordar", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 8 * 60,
+    nightStart: 19 * 60, feedings: [{ at: "2026-11-03T08:00:00" }],
+    sleepIntervals: [{ start: 9 * 60 + 30, end: 10 * 60 + 30 }] });
+  const snack = result.find((item) => item.type === "morningSnack");
+  const followingFeeding = result.find((item) => item.kind === "feeding" && item.status === "suggested");
+  assert.equal(snack.time, 10 * 60 + 45);
+  assert.equal(followingFeeding.time, 12 * 60 + 45);
+});
+
+test("registro real de refeição passa a ser a nova referência", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 10 * 60,
+    nightStart: 19 * 60,
+    feedings: [{ at: "2026-11-03T08:00:00" }],
+    completedMeals: [{ mealType: "morningSnack", at: "2026-11-03T10:00:00" }] });
+  assert.equal(result.find((item) => item.type === "morningSnack").status, "done");
+  assert.equal(result.find((item) => item.kind === "feeding" && item.status === "suggested").time, 12 * 60);
+  assert.equal(result.find((item) => item.type === "lunch").time, 14 * 60);
+});
+
+test("quadro mantém todas as mamadas registradas no dia em ordem", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 16 * 60 + 30,
+    nightStart: 19 * 60,
+    activeTypes: { morningSnack: true, lunch: true, afternoonSnack: true, dinner: true },
+    feedings: [
+      { at: "2026-11-03T08:00:00" },
+      { at: "2026-11-03T12:00:00" },
+      { at: "2026-11-03T14:39:00" },
+      { at: "2026-11-03T18:00:00" }
+    ],
+    completedMeals: [
+      { mealType: "morningSnack", at: "2026-11-03T11:50:00" },
+      { mealType: "lunch", at: "2026-11-03T12:58:00" },
+      { mealType: "afternoonSnack", at: "2026-11-03T16:10:00" }
+    ] });
+  assert.deepEqual(result.filter((item) => item.kind === "feeding" && item.status === "done")
+    .map((item) => item.time), [8 * 60, 12 * 60, 14 * 60 + 39]);
+});
+
+test("mamada sugerida não empurra refeição para depois da janela do dia", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 14 * 60,
+    nightStart: 18 * 60 + 30,
+    activeTypes: { morningSnack: false, lunch: false, afternoonSnack: true, dinner: true },
+    completedMeals: [{ mealType: "afternoonSnack", at: "2026-11-03T14:00:00" }] });
+  const dinner = result.find((item) => item.type === "dinner");
+  assert.equal(dinner.status, "suggested");
+  assert.equal(dinner.time, 16 * 60);
+});

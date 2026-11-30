@@ -382,6 +382,8 @@ main {
 .meal-timing-list li small { margin-top: 2px; color: var(--muted); font-size: .72rem; }
 .meal-timing-list li > span { flex-shrink: 0; color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
 .meal-timing-list li.is-done > span { color: #9ee6d3; }
+.meal-timing-list li.is-feeding { border-color: rgba(203, 183, 247, .3); }
+.meal-timing-list li.is-feeding strong { color: #d7c7ff; }
 .meal-timing-list li.is-unavailable > span, .meal-timing-list li.is-passed > span { color: var(--muted); font-size: .78rem; }
 .meal-timing-note { margin: 0; }
 .food-catalog-entry { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 48px; margin: 14px 0 18px; padding: 10px 13px; border: 1px solid rgba(168,216,240,.35); border-radius: 12px; background: rgba(168,216,240,.09); color: var(--accent-strong); text-align: left; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
