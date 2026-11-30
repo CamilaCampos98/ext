@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261127.v1">
+    <link rel="stylesheet" href="styles.css?v=20261130.v1">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -79,6 +79,13 @@
             <span class="breast-indicator" aria-hidden="true">
               <span class="breast-side" id="breastLeft">E</span>
               <span class="breast-side" id="breastRight">D</span>
+            </span>
+          </button>
+          <button class="last-meal-dock" id="lastMealDock" type="button" aria-label="Registrar ou consultar última alimentação">
+            <span class="last-meal-icon" aria-hidden="true"><i class="fa-solid fa-bowl-food"></i></span>
+            <span class="last-feeding-copy">
+              <small>Última alimentação</small>
+              <strong id="lastMealSummary">Sem registro</strong>
             </span>
           </button>
           <button class="pumping-home-card" id="pumpingHomeCard" type="button" hidden>
@@ -888,6 +895,6 @@
     <script src="meal-menu.js?v=20261028.v1" defer></script>
     <script src="food-catalog.js?v=20261127.v1" defer></script>
     <script src="meal-schedule.js?v=20261104.v2" defer></script>
-    <script src="app.js?v=20261127.v1" defer></script>
+    <script src="app.js?v=20261130.v1" defer></script>
   </body>
 </html>

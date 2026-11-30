@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261127.v1";
+const APP_VERSION = "20261130.v1";
 const SleepCalculations = window.SonecaSleepCalculations;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
@@ -203,6 +203,8 @@ const els = {
   undoLastAction: document.querySelector("#undoLastAction"),
   lastFeedingDock: document.querySelector("#lastFeedingDock"),
   lastFeedingSummary: document.querySelector("#lastFeedingSummary"),
+  lastMealDock: document.querySelector("#lastMealDock"),
+  lastMealSummary: document.querySelector("#lastMealSummary"),
   breastLeft: document.querySelector("#breastLeft"),
   breastRight: document.querySelector("#breastRight"),
   pumpingHomeCard: document.querySelector("#pumpingHomeCard"),
@@ -833,6 +835,7 @@ function bindEvents() {
   if (els.lastFeedingDock) {
     els.lastFeedingDock.addEventListener("click", () => openFeedingSheet(false));
   }
+  els.lastMealDock?.addEventListener("click", openMealSheet);
   els.requestNotifications.addEventListener("click", requestNotificationPermission);
   els.clearHistory.addEventListener("click", clearHistory);
   els.dayMarkers.addEventListener("click", handleDayMarkerClick);
@@ -2347,6 +2350,7 @@ function render() {
   renderDayPlanner(prediction);
   renderMealSchedule(prediction);
   renderLastFeedingDock();
+  renderLastMealDock();
   renderPumping();
   renderTimer();
   renderInsights(prediction);
@@ -2373,6 +2377,7 @@ function renderLiveTick() {
   renderDayPlanner(prediction);
   renderMealSchedule(prediction);
   renderLastFeedingDock();
+  renderLastMealDock();
   renderPumping();
   renderTimer();
   renderInsights(prediction);
@@ -2429,6 +2434,15 @@ function renderLastFeedingDock() {
     els.breastLeft?.classList.add("is-muted");
     els.breastRight?.classList.add("is-muted");
   }
+}
+
+function renderLastMealDock() {
+  if (!els.lastMealDock) return;
+  const meal = latestPastMeal();
+  els.lastMealDock.classList.toggle("has-meal", Boolean(meal));
+  const summary = meal ? `Há ${formatRecordAge(meal.at)}` : "Sem registro";
+  els.lastMealSummary.textContent = summary;
+  els.lastMealDock.setAttribute("aria-label", `Última alimentação: ${summary}. Abrir registro de alimentação.`);
 }
 
 function renderProfile() {
@@ -3703,6 +3717,14 @@ function latestPastFeeding() {
     .map((feeding) => ({ feeding, time: new Date(feeding.at).getTime() }))
     .filter((item) => Number.isFinite(item.time) && item.time <= now)
     .sort((a, b) => b.time - a.time)[0]?.feeding || null;
+}
+
+function latestPastMeal() {
+  const now = Date.now();
+  return (state.meals || [])
+    .map((meal) => ({ meal, time: new Date(meal.at).getTime() }))
+    .filter((item) => Number.isFinite(item.time) && item.time <= now)
+    .sort((a, b) => b.time - a.time)[0]?.meal || null;
 }
 
 function renderRingDayLabels(night) {
@@ -11387,9 +11409,13 @@ function formatRingDuration(minutes) {
 }
 
 function formatFeedingAge(feeding) {
-  const fedAt = new Date(feeding.at).getTime();
-  const minutes = Number.isFinite(fedAt)
-    ? Math.max(0, Math.floor((Date.now() - fedAt) / 60000))
+  return formatRecordAge(feeding.at);
+}
+
+function formatRecordAge(at) {
+  const recordedAt = new Date(at).getTime();
+  const minutes = Number.isFinite(recordedAt)
+    ? Math.max(0, Math.floor((Date.now() - recordedAt) / 60000))
     : 0;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;

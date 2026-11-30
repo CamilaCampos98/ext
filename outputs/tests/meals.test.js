@@ -74,6 +74,45 @@ test("a concha mostra apenas a alimentação do ciclo atual", () => {
   assert.deepEqual(Array.from(client.mealsToday(), (meal) => meal.id), ["today"]);
 });
 
+test("última alimentação ignora horário futuro e mostra o tempo desde o registro", () => {
+  const now = Date.now();
+  const classes = {};
+  const client = vm.createContext({
+    state: { meals: [
+      { id: "earlier", at: new Date(now - 180 * 60000).toISOString() },
+      { id: "latest", at: new Date(now - 68 * 60000).toISOString() },
+      { id: "future", at: new Date(now + 30 * 60000).toISOString() }
+    ] },
+    els: {
+      lastMealDock: { classList: { toggle: (name, value) => { classes[name] = value; } }, setAttribute() {} },
+      lastMealSummary: { textContent: "" }
+    }
+  });
+  vm.runInContext(app.slice(app.indexOf("function latestPastMeal() {"), app.indexOf("function renderRingDayLabels(night) {")), client);
+  vm.runInContext(app.slice(app.indexOf("function formatRecordAge(at) {"), app.indexOf("function minutesSinceDate(value) {")), client);
+  vm.runInContext(app.slice(app.indexOf("function renderLastMealDock() {"), app.indexOf("function renderProfile() {")), client);
+
+  assert.equal(client.latestPastMeal().id, "latest");
+  client.renderLastMealDock();
+  assert.match(client.els.lastMealSummary.textContent, /^Há 01h0[78] min$/);
+  assert.equal(classes["has-meal"], true);
+});
+
+test("última alimentação indica ausência de registro", () => {
+  const client = vm.createContext({
+    state: { meals: [] },
+    els: {
+      lastMealDock: { classList: { toggle() {} }, setAttribute() {} },
+      lastMealSummary: { textContent: "" }
+    },
+    formatRecordAge: () => "00h00 min"
+  });
+  vm.runInContext(app.slice(app.indexOf("function latestPastMeal() {"), app.indexOf("function renderRingDayLabels(night) {")), client);
+  vm.runInContext(app.slice(app.indexOf("function renderLastMealDock() {"), app.indexOf("function renderProfile() {")), client);
+  client.renderLastMealDock();
+  assert.equal(client.els.lastMealSummary.textContent, "Sem registro");
+});
+
 test("alimentação pouco antes do sono continua visível na concha noturna", () => {
   const now = Date.now();
   const client = vm.createContext({

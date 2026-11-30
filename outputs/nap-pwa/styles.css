@@ -966,7 +966,8 @@ h2 {
   filter: drop-shadow(0 0 32px rgba(203, 183, 247, 0.2));
 }
 
-.last-feeding-dock {
+.last-feeding-dock,
+.last-meal-dock {
   order: 2;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;
@@ -985,7 +986,13 @@ h2 {
   -webkit-backdrop-filter: blur(10px);
 }
 
+.last-meal-dock {
+  margin-top: -3px;
+  border-color: rgba(158, 230, 211, 0.28);
+}
+
 .last-feeding-icon,
+.last-meal-icon,
 .breast-side {
   display: grid;
   place-items: center;
@@ -997,6 +1004,13 @@ h2 {
   height: 32px;
   background: rgba(138, 63, 252, 0.16);
   color: var(--feed);
+}
+
+.last-meal-icon {
+  width: 32px;
+  height: 32px;
+  background: rgba(158, 230, 211, 0.14);
+  color: #9ee6d3;
 }
 
 .last-feeding-copy {
@@ -3668,11 +3682,14 @@ select {
     width: min(calc(100vw - 20px), calc(100dvh - 162px));
   }
 
-  .last-feeding-dock {
+  .last-feeding-dock,
+  .last-meal-dock {
     width: min(100%, calc(100vw - 34px));
     margin-top: -8px;
     padding: 6px 8px;
   }
+
+  .last-meal-dock { margin-top: -3px; }
 
   .last-feeding-copy strong {
     font-size: 0.76rem;
