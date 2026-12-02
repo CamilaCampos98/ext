@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261202.v1";
+const APP_VERSION = "20261202.v2";
 const SleepCalculations = window.SonecaSleepCalculations;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
@@ -3904,7 +3904,7 @@ function calculateNightSuggestion(prediction) {
 
   const minimumRoutineWake = currentBabyAgeMonths() <= 2 ? 45 : 60;
   targetWindow = clamp(targetWindow, minimumRoutineWake + 30, profile.max + 45);
-  let sleepTime = Math.max(plannedBedtime - 30, lastWake + targetWindow);
+  let sleepTime = Math.max(plannedBedtime, lastWake + targetWindow);
   const routineDuration = duration <= 40 ? 40 : EVENING_ROUTINE_MINUTES;
   let routineStart = Math.max(lastWake + minimumRoutineWake, sleepTime - routineDuration);
   let currentMinutes = nowMinutes();

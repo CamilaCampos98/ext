@@ -100,6 +100,21 @@ test("soneca tardia pode deslocar sono noturno além do antigo teto fixo", () =>
   assert.ok(night.observeStart >= 20 * 60 + 45);
 });
 
+test("alvo de dormir às 19h não é antecipado para 18h30 após soneca curta", () => {
+  const { state, predict } = setup(14 * 60 + 45);
+  state.bedtime = "19:00";
+  state.naps = [{
+    id: "nap-early", day: "today", start: "2026-12-02T11:46:00-03:00",
+    end: "2026-12-02T12:26:00-03:00", endMinute: 12 * 60 + 26,
+    duration: 40, previousWake: 180, mood: "neutral"
+  }];
+  const night = predict();
+
+  assert.equal(night.desiredSleepTime, 19 * 60);
+  assert.equal(night.sleepTime, 19 * 60);
+  assert.equal(night.start, 18 * 60 + 20);
+});
+
 test("rotina após meia-noite mantém a contagem a partir da última soneca", () => {
   const { state, context, predict } = setup(23 * 60 + 30);
   state.naps = [{
