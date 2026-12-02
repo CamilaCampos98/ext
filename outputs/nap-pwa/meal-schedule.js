@@ -158,14 +158,19 @@
       result.push({ ...anchor, status: "suggested" });
     }
 
+    let lunchWithoutSlot = false;
     for (const [index, type] of active.entries()) {
       if (completed.has(type)) continue;
       if (active.slice(index + 1).some((later) => completed.has(later))) {
         result.push({ kind: "meal", type, status: "passed" });
         continue;
       }
+      if (lunchWithoutSlot) {
+        result.push({ kind: "meal", type, status: "unavailable" });
+        continue;
+      }
       const latest = type === "morningSnack" ? 12 * 60
-        : type === "lunch" ? Math.min(15 * 60 + 30, nightStart - 180)
+        : type === "lunch" ? Math.min(15 * 60 + 30, nightStart - 90)
           : type === "afternoonSnack" && active.includes("dinner") ? nightStart - 150
             : type === "dinner" ? nightStart - 45 : nightStart - 75;
       if (anchor.kind === "meal") {
@@ -179,7 +184,8 @@
       const mealTarget = Math.max(anchor.time + 120, now + 10);
       const mealTime = afterSleep(mealTarget);
       if (mealTime >= latest) {
-        result.push({ kind: "meal", type, status: type === "morningSnack" ? "passed" : "unavailable" });
+        if (type === "lunch") lunchWithoutSlot = true;
+        result.push({ kind: "meal", type, status: type === "morningSnack" ? "passed" : "unavailable", sortTime: latest });
         continue;
       }
       anchor = { kind: "meal", type, time: mealTime };
@@ -191,7 +197,7 @@
       if (feedingTime < nightStart - 30) result.push({ kind: "feeding", status: "suggested", time: feedingTime,
         movedForSleep: feedingTime > feedingTarget });
     }
-    return result.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+    return result.sort((a, b) => (a.time ?? a.sortTime ?? Infinity) - (b.time ?? b.sortTime ?? Infinity));
   }
 
   return { schedule, dayRhythm, historicalTime, mealTypes };

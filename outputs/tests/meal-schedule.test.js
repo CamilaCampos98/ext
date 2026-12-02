@@ -238,3 +238,36 @@ test("mamada sugerida não empurra refeição para depois da janela do dia", () 
   assert.equal(dinner.status, "suggested");
   assert.equal(dinner.time, 16 * 60);
 });
+
+test("após soneca longa, almoço aparece antes do lanche da tarde", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 10 * 60 + 58,
+    dayStart: 7 * 60 + 4, nightStart: 17 * 60 + 40,
+    activeTypes: { morningSnack: true, lunch: true, afternoonSnack: true, dinner: true },
+    feedings: [
+      { at: "2026-11-03T07:04:00" },
+      { at: "2026-11-03T10:43:00" }
+    ],
+    completedMeals: [{ mealType: "morningSnack", at: "2026-11-03T09:36:00" }],
+    sleepIntervals: [{ start: 12 * 60 + 30, end: 14 * 60 + 36 }]
+  });
+  const lunchIndex = result.findIndex((item) => item.type === "lunch");
+  const afternoonIndex = result.findIndex((item) => item.type === "afternoonSnack");
+  const dinnerIndex = result.findIndex((item) => item.type === "dinner");
+  assert.equal(result[lunchIndex].time, 14 * 60 + 51);
+  assert.equal(result[lunchIndex].status, "suggested");
+  assert.ok(lunchIndex < afternoonIndex && afternoonIndex < dinnerIndex);
+  assert.equal(result[afternoonIndex].status, "unavailable");
+});
+
+test("sem horário para almoço, não sugere lanche ou jantar antes dele", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 10 * 60 + 58,
+    nightStart: 17 * 60,
+    activeTypes: { morningSnack: true, lunch: true, afternoonSnack: true, dinner: true },
+    feedings: [{ at: "2026-11-03T10:43:00" }],
+    completedMeals: [{ mealType: "morningSnack", at: "2026-11-03T09:36:00" }],
+    sleepIntervals: [{ start: 12 * 60 + 30, end: 15 * 60 + 45 }]
+  });
+  assert.deepEqual(result.filter((item) => item.kind === "meal" && item.status === "suggested"), []);
+  assert.deepEqual(result.filter((item) => item.kind === "meal" && item.status === "unavailable")
+    .map((item) => item.type), ["lunch", "afternoonSnack", "dinner"]);
+});
