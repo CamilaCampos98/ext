@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261207.v2";
+const APP_VERSION = "20261207.v3";
 const SleepCalculations = window.SonecaSleepCalculations;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
@@ -369,6 +369,8 @@ const els = {
   weeklyVegetables: document.querySelector("#weeklyVegetables"),
   weeklyGreens: document.querySelector("#weeklyGreens"),
   weeklyIngredientEffects: document.querySelector("#weeklyIngredientEffects"),
+  weeklyShoppingList: document.querySelector("#weeklyShoppingList"),
+  weeklyShoppingCount: document.querySelector("#weeklyShoppingCount"),
   saveWeeklyIngredients: document.querySelector("#saveWeeklyIngredients"),
   weeklyIngredientsStatus: document.querySelector("#weeklyIngredientsStatus"),
   profileSheetMount: document.querySelector("#profileSheetMount"),
@@ -983,6 +985,7 @@ function bindEvents() {
     document.querySelector(".weekly-ingredients")?.scrollIntoView({ block: "center" });
   });
   els.saveWeeklyIngredients.addEventListener("click", saveWeeklyIngredientsFromForm);
+  els.weeklyShoppingList.addEventListener("click", handleWeeklyShoppingClick);
   els.saveMealRules.addEventListener("click", saveMealRulesFromForm);
   mealRulesControls().forEach((field) => {
     field.addEventListener("input", () => {
@@ -1002,6 +1005,7 @@ function bindEvents() {
       weeklyIngredientsEditing = true;
       els.weeklyIngredientsStatus.textContent = "Alterações não salvas.";
       renderWeeklyIngredientEffects();
+      renderWeeklyShopping();
     }));
   els.weeklyIngredientEffects.addEventListener("change", () => {
     weeklyIngredientsEditing = true;
@@ -10085,6 +10089,7 @@ function saveMealRulesFromForm() {
   saveState();
   renderMealRules();
   renderMealTypeOptions();
+  renderWeeklyShopping();
   if (els.mealSheet.getAttribute("aria-hidden") === "false") renderMealSuggestions();
   syncMealRulesToSheet();
 }
@@ -10103,6 +10108,7 @@ async function loadMealRulesFromSheet() {
     saveState();
     if (!mealRulesEditing) renderMealRules();
     renderMealTypeOptions();
+    renderWeeklyShopping();
     if (els.mealSheet.getAttribute("aria-hidden") === "false") renderMealSuggestions();
   } catch (error) {
     els.mealRulesStatus.textContent = `Não foi possível conferir as regras na planilha: ${error.message}`;
@@ -10132,6 +10138,7 @@ async function sendMealRulesToSheet(rules) {
       state.mealRules = { ...MealMenu.normalizeRules(result.rules), updatedAt: result.rules.updatedAt || "", synced: true };
       saveState();
       if (!mealRulesEditing) renderMealRules();
+      renderWeeklyShopping();
     }
   } catch (error) {
     els.mealRulesStatus.textContent = `Regras salvas neste aparelho, mas não sincronizadas: ${error.message}`;
@@ -10155,6 +10162,7 @@ function renderWeeklyIngredients() {
     [els.weeklyGrains, "grains"], [els.weeklyBeans, "beans"]]
     .forEach(([field, group]) => { field.value = (plan?.[group] || []).join(", "); });
   renderWeeklyIngredientEffects(false);
+  renderWeeklyShopping();
   els.weeklyIngredientsStatus.textContent = plan
     ? plan.synced ? "Ingredientes sincronizados entre aparelhos." : "Ingredientes salvos neste aparelho; aguardando sincronização."
     : "Nenhum ingrediente cadastrado nesta semana.";
@@ -10169,6 +10177,45 @@ function weeklyIngredientsFromForm() {
     vegetables: MealMenu.ingredients(els.weeklyVegetables.value),
     greens: MealMenu.ingredients(els.weeklyGreens.value)
   };
+}
+
+function renderWeeklyShopping() {
+  const coverage = MealMenu.shoppingCoverage(weeklyIngredientsFromForm(), currentMealRules());
+  const gaps = coverage.filter((item) => item.needsVariety);
+  els.weeklyShoppingCount.textContent = gaps.length ? `${gaps.length} para variar` : "fontes variadas cadastradas";
+  els.weeklyShoppingList.innerHTML = coverage.map((item) => {
+    const sources = item.sources.length ? item.sources.join(", ") : "nenhuma fonte cadastrada";
+    const suggestions = item.needsVariety && item.suggestions.length
+      ? item.suggestions.map(({ name, group }) => `<button type="button" class="weekly-shopping-add" data-shopping-name="${escapeAttribute(name)}" data-shopping-group="${group}">${escapeHtml(name)} · Comprei e salvar</button>`).join("")
+      : item.needsVariety ? '<small>Sem outra opção compatível com as restrições cadastradas.</small>'
+        : '<small>Já há opções para variar.</small>';
+    return `<div class="weekly-shopping-row${item.needsVariety ? " is-missing" : ""}">
+      <div><strong>${escapeHtml(item.nutrient)}</strong><small>Cadastrados: ${escapeHtml(sources)}</small></div>
+      <div class="weekly-shopping-options">${suggestions}</div>
+    </div>`;
+  }).join("");
+}
+
+function handleWeeklyShoppingClick(event) {
+  const button = event.target.closest("[data-shopping-name]");
+  if (!button) return;
+  const name = button.dataset.shoppingName;
+  const group = button.dataset.shoppingGroup;
+  const valid = MealMenu.shoppingCoverage(weeklyIngredientsFromForm(), currentMealRules())
+    .some((item) => item.suggestions.some((option) => option.name === name && option.group === group));
+  const fields = { fruits: els.weeklyFruits, proteins: els.weeklyProteins, grains: els.weeklyGrains,
+    beans: els.weeklyBeans, vegetables: els.weeklyVegetables, greens: els.weeklyGreens };
+  if (!valid || !fields[group]) return;
+  const current = MealMenu.ingredients(fields[group].value);
+  if (current.some((item) => MealMenu.foodKey(item) === MealMenu.foodKey(name))) return;
+  if (current.length >= 20) {
+    els.weeklyIngredientsStatus.textContent = "Esse grupo já tem 20 ingredientes. Remova um antes de acrescentar outro.";
+    return;
+  }
+  fields[group].value = [...current, name].join(", ");
+  weeklyIngredientsEditing = true;
+  renderWeeklyIngredientEffects();
+  saveWeeklyIngredientsFromForm();
 }
 
 function ingredientEffectsFromForm() {

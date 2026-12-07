@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261207.v2">
+    <link rel="stylesheet" href="styles.css?v=20261207.v3">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -236,6 +236,11 @@
                   <label>Feijões/leguminosas<textarea id="weeklyBeans" rows="2" placeholder="Ex.: feijão, lentilha"></textarea></label>
                 </div>
                 <p class="fineprint">Separe os ingredientes por vírgula ou linha.</p>
+                <details class="weekly-shopping-details" id="weeklyShoppingDetails">
+                  <summary>Para lembrar no mercado <small id="weeklyShoppingCount"></small></summary>
+                  <p class="fineprint">Fontes alimentares para variar, não metas de nutrientes. Itens sugeridos só entram no cardápio após “Comprei e salvar”.</p>
+                  <div class="weekly-shopping-list" id="weeklyShoppingList"></div>
+                </details>
                 <details class="meal-effects-details" id="mealEffectsDetails"><summary>Classificar “prende/solta”</summary>
                   <div class="weekly-effects" id="weeklyIngredientEffects"></div>
                   <p class="fineprint">Classificação feita por você para ordenar sugestões, não como orientação médica.</p>
@@ -888,9 +893,9 @@
     <script src="baby-age.js?v=20260928.5" defer></script>
     <script src="pumping-calculations.js?v=20260928.3" defer></script>
     <script src="stock-pots.js?v=20260928.3" defer></script>
-    <script src="meal-menu.js?v=20261207.v1" defer></script>
+    <script src="meal-menu.js?v=20261207.v3" defer></script>
     <script src="food-catalog.js?v=20261127.v1" defer></script>
     <script src="meal-schedule.js?v=20261207.v1" defer></script>
-    <script src="app.js?v=20261207.v2" defer></script>
+    <script src="app.js?v=20261207.v3" defer></script>
   </body>
 </html>

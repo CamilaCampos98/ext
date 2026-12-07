@@ -51,7 +51,7 @@ test("regras do perfil mudam quantidades, grupos e refeições ativas", () => {
   assert.equal(lunch.length, 3);
   lunch.forEach((option) => {
     const parts = option.split(" + ");
-    assert.equal(parts.length, 6);
+    assert.ok(parts.length === 5 || parts.length === 6);
     assert.ok(parts.includes("Arroz") && parts.includes("Feijão") && !parts.includes("Couve"));
   });
   assert.equal(menu.suggestions(plan, day, "dinner", rules).length, 3);
@@ -93,7 +93,9 @@ test("histórico recente reduz repetição e sugere fruta com vitamina C junto d
   const history = [{ at: "2026-10-20T12:00:00", food: "Arroz + Feijão + Carne + Cenoura" }];
   const options = menu.suggestions(plan, day, "lunch", {}, { ageMonths: 8, history });
   assert.ok(options[0].includes("Frango") && options[0].includes("Abóbora"));
-  assert.ok(options.every((text) => text.includes("Laranja") && !text.includes("Banana")));
+  assert.ok(options.some((text) => text.includes("Laranja")));
+  assert.ok(options.some((text) => !text.includes("Laranja")));
+  assert.ok(options.every((text) => !text.includes("Banana")));
 });
 
 test("painel distingue alimentos registrados de quantidade ingerida", () => {
@@ -104,4 +106,28 @@ test("painel distingue alimentos registrados de quantidade ingerida", () => {
   assert.ok(summary.missing.includes("fruits"));
   assert.ok(summary.sources.Ferro.includes("feijao"));
   assert.equal(summary.consumedQuantityKnown, false);
+});
+
+test("lista do mercado sugere variedade de vitamina C sem liberar itens não comprados", () => {
+  const plan = { weekStart: "2026-12-07", fruits: ["Laranja"], grains: ["Arroz"],
+    beans: ["Feijão"], proteins: ["Frango"], vegetables: ["Abóbora"] };
+  const vitaminC = menu.shoppingCoverage(plan).find((item) => item.nutrient === "Vitamina C");
+  assert.deepEqual(vitaminC.sources, ["Laranja"]);
+  assert.equal(vitaminC.needsVariety, true);
+  assert.ok(vitaminC.suggestions.some((item) => item.name === "Goiaba" && item.group === "fruits"));
+  assert.ok(!menu.suggestions(plan, new Date(2026, 11, 7), "morningSnack").some((text) => text.includes("Goiaba")));
+  const bought = { ...plan, fruits: ["Laranja", "Goiaba"] };
+  assert.equal(menu.shoppingCoverage(bought).find((item) => item.nutrient === "Vitamina C").needsVariety, false);
+  assert.ok(menu.suggestions(bought, new Date(2026, 11, 7), "morningSnack").some((text) => text.includes("Goiaba")));
+  const varied = { ...bought, proteins: ["Frango", "Ovo"], vegetables: ["Abóbora", "Cenoura", "Chuchu"] };
+  const lunches = menu.suggestions(varied, new Date(2026, 11, 7), "lunch");
+  assert.ok(lunches.some((text) => text.includes("Laranja")));
+  assert.ok(lunches.some((text) => text.includes("Goiaba")));
+  assert.ok(lunches.some((text) => !text.includes("Laranja") && !text.includes("Goiaba")));
+});
+
+test("lista do mercado respeita alimentos restritos", () => {
+  const coverage = menu.shoppingCoverage({ fruits: ["Laranja"] }, { restrictedFoods: ["peixe", "ovo", "goiaba"] });
+  assert.ok(coverage.find((item) => item.nutrient === "Vitamina C").suggestions.every((item) => item.name !== "Goiaba"));
+  assert.deepEqual(coverage.find((item) => item.nutrient === "Vitamina D").suggestions, []);
 });

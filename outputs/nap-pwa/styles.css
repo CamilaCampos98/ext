@@ -366,6 +366,18 @@ main {
 .weekly-ingredients-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
 .weekly-ingredients textarea { width: 100%; min-width: 0; min-height: 72px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(12, 18, 44, 0.76); color: var(--ink); font: inherit; resize: vertical; }
 .weekly-ingredients button { margin-top: 10px; }
+.weekly-shopping-details { margin: 15px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(168,216,240,.05); }
+.weekly-shopping-details > summary { color: var(--ink); font-size: .85rem; font-weight: 800; cursor: pointer; }
+.weekly-shopping-details > summary small { margin-left: 6px; color: var(--muted); font-size: .72rem; font-weight: 500; }
+.weekly-shopping-details > .fineprint { margin: 10px 0; }
+.weekly-shopping-list { display: grid; gap: 8px; }
+.weekly-shopping-row { padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.weekly-shopping-row.is-missing { border-color: rgba(255,191,105,.35); }
+.weekly-shopping-row strong, .weekly-shopping-row small { display: block; }
+.weekly-shopping-row strong { font-size: .82rem; }
+.weekly-shopping-row small { margin-top: 3px; color: var(--muted); font-size: .72rem; line-height: 1.35; }
+.weekly-shopping-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.weekly-shopping-options .weekly-shopping-add { margin: 5px 0 0; padding: 7px 9px; border: 1px solid rgba(168,216,240,.35); border-radius: 8px; background: rgba(168,216,240,.1); color: var(--accent-strong); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
 .weekly-effects { display: grid; gap: 7px; margin: 12px 0; }
 .weekly-effect-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(125px, 170px); align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; background: rgba(168,216,240,.06); }
 .weekly-effect-row span { overflow-wrap: anywhere; color: var(--ink); }

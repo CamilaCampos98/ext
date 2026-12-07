@@ -64,6 +64,18 @@
     "Ômega 3": ["peixe", "sardinha", "salmao"],
     "Fibras": ["feijao", "lentilha", "grao de bico", "aveia", "pera", "maca", "mamao", "banana", "abobora", "brocolis"]
   };
+  const shoppingOptions = {
+    "Vitamina A": ["Abóbora", "Cenoura", "Couve", "Mamão", "Manga"],
+    "Vitamina C": ["Laranja", "Goiaba", "Acerola", "Mamão", "Manga", "Brócolis"],
+    "Vitamina D": ["Ovo", "Sardinha", "Salmão"],
+    "Vitamina K": ["Couve", "Brócolis", "Espinafre"],
+    "Complexo B": ["Feijão", "Lentilha", "Frango", "Ovo", "Aveia"],
+    "Ferro": ["Carne", "Feijão", "Lentilha", "Frango", "Ovo"],
+    "Zinco": ["Carne", "Frango", "Ovo", "Feijão", "Lentilha"],
+    "Cálcio": ["Couve", "Brócolis", "Feijão", "Sardinha"],
+    "Ômega 3": ["Sardinha", "Salmão"],
+    "Fibras": ["Pera", "Mamão", "Aveia", "Feijão", "Abóbora"]
+  };
   const unsafeFoods = ["acucar", "mel", "melado", "rapadura", "biscoito", "bolacha", "salgadinho", "refrigerante", "achocolatado", "nugget", "salsicha", "presunto", "suco de caixinha", "chocolate", "sorvete", "cereal matinal", "macarrao instantaneo"];
 
   function hasFood(name, term) {
@@ -121,6 +133,23 @@
       normalized.effects[ingredientKey(item)] = ["bind", "loosen"].includes(effect) ? effect : "neutral";
     }));
     return normalized;
+  }
+
+  function shoppingCoverage(plan, rawRules = defaultRules) {
+    const normalized = normalize(plan);
+    const restricted = normalizeRules(rawRules).restrictedFoods;
+    const available = groups.flatMap((group) => normalized[group])
+      .filter((name) => allowed(name, restricted))
+      .filter((name, index, list) => list.findIndex((item) => foodKey(item) === foodKey(name)) === index);
+    return Object.entries(shoppingOptions).map(([nutrient, options]) => {
+      const sources = available.filter((name) => nutrientFoods[nutrient]
+        .some((term) => hasFood(name, term)));
+      const suggestions = options.filter((name) => allowed(name, restricted) &&
+        !available.some((item) => foodKey(item) === foodKey(name)))
+        .map((name) => ({ name, group: groupFor(name) }))
+        .filter((item) => item.group).slice(0, 3);
+      return { nutrient, sources, suggestions, needsVariety: sources.length < 2 };
+    });
   }
 
   function preferredEffect(day = new Date(), rules = defaultRules) {
@@ -189,6 +218,8 @@
       return !Number.isNaN(at.getTime()) && at <= mealDay && mealDay - at <= 7 * 86400000;
     });
     const vitaminCFruits = available.fruits.filter((name) => nutrientFoods["Vitamina C"].some((term) => hasFood(name, term)));
+    vitaminCFruits.sort((a, b) => recent.filter((record) => hasFood(record.food, a)).length -
+      recent.filter((record) => hasFood(record.food, b)).length);
     const ranked = [];
     const start = BigInt(Math.abs(dayIndex * 7 + (mealType === "afternoonSnack" || mealType === "dinner" ? 3 : 0))) % count;
     let step = count > 5000n ? count / 4999n + 1n : 1n;
@@ -206,21 +237,22 @@
       const balance = choice.reduce((total, item) => total + (normalized.effects[ingredientKey(item)] === "loosen" ? 1
         : normalized.effects[ingredientKey(item)] === "bind" ? -1 : 0), 0);
       const effect = balance > 0 ? "loosen" : balance < 0 ? "bind" : "neutral";
-      const fruit = !snack && vitaminCFruits.length ? vitaminCFruits
-        .slice().sort((a, b) => recent.filter((record) => hasFood(record.food, a)).length -
-          recent.filter((record) => hasFood(record.food, b)).length)[0] : "";
-      const plate = fruit ? [...choice, fruit] : choice;
       const repetition = choice.reduce((total, name) => total + recent.filter((record) =>
         hasFood(record.food, name)).length, 0);
       const protein = choice.find((name) => groupFor(name) === "proteins") || "";
       const ironZinc = /carne|peixe|sardinha|figado/.test(foodKey(protein)) ? 3 : protein ? 1 : 0;
-      const score = ironZinc + (fruit ? 2 : 0) - repetition * 4 +
+      const score = ironZinc - repetition * 4 +
         (rules.rotateEffects && effect === preferred ? 2 : 0);
-      const text = plate.join(" + ");
+      const text = choice.join(" + ");
       if (text.length <= 160) ranked.push({ text, score, order: offset });
     }
     return ranked.sort((a, b) => b.score - a.score || a.order - b.order)
-      .map((item) => item.text).filter((item, index, list) => list.indexOf(item) === index).slice(0, 3);
+      .map((item) => item.text).filter((item, index, list) => list.indexOf(item) === index).slice(0, 3)
+      .map((text, index) => {
+        if (snack || index === 0 || index > vitaminCFruits.length) return text;
+        const fruit = vitaminCFruits[(Math.abs(dayIndex) + index - 1 + (mealType === "dinner" ? 1 : 0)) % vitaminCFruits.length];
+        return `${text} + ${fruit}`;
+      });
   }
 
   function nutritionSummary(records, day = new Date(), period = "day", plan = null, rawRules = defaultRules) {
@@ -265,6 +297,6 @@
       records: logged.length, consumedQuantityKnown: false };
   }
 
-  return { weekStart, ingredients, normalize, suggestions, nutritionSummary, ageGuidance,
+  return { weekStart, ingredients, normalize, suggestions, nutritionSummary, shoppingCoverage, ageGuidance,
     ingredientKey, foodKey, groupFor, mealTypes, preferredEffect, normalizeRules, defaultRules };
 });
