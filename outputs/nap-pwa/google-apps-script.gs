@@ -453,18 +453,22 @@ function saveMealRules(sheet, payload) {
   const baby = String(payload.babyName || '').trim() || 'Bebê';
   if (baby.length > 80) return { ok: false, error: 'Nome inválido.' };
   const rules = payload.rules || {};
+  const restrictedFoods = rules.restrictedFoods === undefined ? [] : rules.restrictedFoods;
   const types = ['morningSnack', 'lunch', 'afternoonSnack', 'dinner'];
   const groups = ['vegetables', 'proteins', 'greens', 'grains', 'beans', 'fruits'];
   if (!rules.activeTypes || !rules.counts || types.some((type) => typeof rules.activeTypes[type] !== 'boolean')
     || groups.some((group) => !Number.isInteger(rules.counts[group]) || rules.counts[group] < 0 || rules.counts[group] > 5)
-    || typeof rules.rotateEffects !== 'boolean' || !['loosen', 'bind'].includes(rules.mondayEffect)) {
+    || typeof rules.rotateEffects !== 'boolean' || !['loosen', 'bind'].includes(rules.mondayEffect)
+    || !Array.isArray(restrictedFoods) || restrictedFoods.length > 20
+    || restrictedFoods.some((food) => typeof food !== 'string' || !food.trim() || food.length > 50)) {
     return { ok: false, error: 'Regras inválidas.' };
   }
   const stored = {
     activeTypes: Object.fromEntries(types.map((type) => [type, rules.activeTypes[type]])),
     counts: Object.fromEntries(groups.map((group) => [group, rules.counts[group]])),
     rotateEffects: rules.rotateEffects,
-    mondayEffect: rules.mondayEffect
+    mondayEffect: rules.mondayEffect,
+    restrictedFoods: restrictedFoods.map((food) => food.trim())
   };
   const row = [baby, JSON.stringify(stored), new Date().toISOString()];
   const lock = LockService.getScriptLock();

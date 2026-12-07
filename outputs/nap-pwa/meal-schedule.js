@@ -120,6 +120,8 @@
     const now = Number(options.now);
     const dayStart = Number(options.dayStart);
     const nightStart = Number(options.nightStart);
+    const nightFeedingTime = options.nightFeedingTime !== undefined &&
+      Number.isFinite(Number(options.nightFeedingTime)) ? Number(options.nightFeedingTime) : nightStart;
     if (![now, dayStart, nightStart].every(Number.isFinite) || nightStart <= dayStart) return [];
     const active = mealTypes.filter((type) => options.activeTypes?.[type]);
     if (!active.length) return [];
@@ -172,7 +174,7 @@
       const latest = type === "morningSnack" ? 12 * 60
         : type === "lunch" ? Math.min(15 * 60 + 30, nightStart - 90)
           : type === "afternoonSnack" && active.includes("dinner") ? nightStart - 150
-            : type === "dinner" ? nightStart - 45 : nightStart - 75;
+            : type === "dinner" ? Math.min(nightStart - 15, nightFeedingTime - 45) : nightStart - 75;
       if (anchor.kind === "meal") {
         const feedingTarget = Math.max(anchor.time + 120, now + 10);
         const feedingTime = afterSleep(feedingTarget);
@@ -181,7 +183,8 @@
           result.push({ ...anchor, status: "suggested", movedForSleep: feedingTime > feedingTarget });
         }
       }
-      const mealTarget = Math.max(anchor.time + 120, now + 10);
+      const mealTarget = Math.max(anchor.time + 120, now + 10,
+        type === "dinner" ? nightFeedingTime - 90 : 0);
       const mealTime = afterSleep(mealTarget);
       if (mealTime >= latest) {
         if (type === "lunch") lunchWithoutSlot = true;

@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261202.v2";
+const APP_VERSION = "20261207.v2";
 const SleepCalculations = window.SonecaSleepCalculations;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
@@ -13,7 +13,7 @@ const PUSH_SUBSCRIBE_ENDPOINT = "/api/push/subscribe";
 const PUSH_SCHEDULE_ENDPOINT = "/api/push/schedule";
 const ACTIVE_NAP_NOTICE_KEY = "soneca-active-nap-notices-v1";
 const ACTIVE_NIGHT_NOTICE_KEY = "soneca-active-night-notices-v1";
-const SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzKsBORdUiPMAnB-TP-fLhjZDHUxRboH3KZSZ2bSgnB-uhZfexP492noq0bGxjG0dbXXw/exec";
+const SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwtYZP90SL4w7eSLSaRCQFe4-vT3DKUDoBp8Hjm8HPI4hqyyWDX_1FAj2OK3-rYNrgdlw/exec";
 const SHEETS_SHARED_TOKEN = "sonecas";
 const DEFAULT_DAY_START = "07:00";
 const CYCLE_START_GRACE_MINUTES = 5;
@@ -318,7 +318,6 @@ const els = {
   avgNightSleep: document.querySelector("#avgNightSleep"),
   avgTotalSleep: document.querySelector("#avgTotalSleep"),
   avgFeedingCount: document.querySelector("#avgFeedingCount"),
-  avgNightAwake: document.querySelector("#avgNightAwake"),
   avgDayAwake: document.querySelector("#avgDayAwake"),
   avgWakeWindowReal: document.querySelector("#avgWakeWindowReal"),
   avgSleepLatencyReport: document.querySelector("#avgSleepLatencyReport"),
@@ -337,7 +336,6 @@ const els = {
   reportComparisonLabel: document.querySelector("#reportComparisonLabel"),
   reportTrendGrid: document.querySelector("#reportTrendGrid"),
   reportCharts: document.querySelector("#reportCharts"),
-  sleepReportChart: document.querySelector("#sleepReportChart"),
   reportSummary: document.querySelector("#reportSummary"),
   reportWeekLabel: document.querySelector("#reportWeekLabel"),
   reportFilter: document.querySelector("#reportFilter"),
@@ -360,6 +358,7 @@ const els = {
   mealCountFruits: document.querySelector("#mealCountFruits"),
   mealRotateEffects: document.querySelector("#mealRotateEffects"),
   mealMondayEffect: document.querySelector("#mealMondayEffect"),
+  mealRestrictedFoods: document.querySelector("#mealRestrictedFoods"),
   saveMealRules: document.querySelector("#saveMealRules"),
   weeklyIngredientsDetails: document.querySelector("#weeklyIngredientsDetails"),
   weeklyIngredientsWeek: document.querySelector("#weeklyIngredientsWeek"),
@@ -418,6 +417,7 @@ const els = {
   foodCatalogList: document.querySelector("#foodCatalogList"),
   mealScheduleList: document.querySelector("#mealScheduleList"),
   mealScheduleNote: document.querySelector("#mealScheduleNote"),
+  mealNutritionContent: document.querySelector("#mealNutritionContent"),
   closeMeal: document.querySelector("#closeMeal"),
   mealTime: document.querySelector("#mealTime"),
   mealType: document.querySelector("#mealType"),
@@ -3003,10 +3003,14 @@ function renderPrediction(prediction) {
 
 function renderMealSchedule(prediction) {
   if (!els.mealScheduleList || !MealSchedule) return;
+  renderMealNutrition();
   const rules = currentMealRules();
-  if (!MealSchedule.mealTypes.some((type) => rules.activeTypes[type])) {
+  const age = MealMenu.ageGuidance(currentBabyAgeMonths());
+  const activeTypes = Object.fromEntries(MealSchedule.mealTypes.map((type) =>
+    [type, rules.activeTypes[type] && age.meals.includes(type)]));
+  if (!MealSchedule.mealTypes.some((type) => activeTypes[type])) {
     els.mealScheduleList.innerHTML = "";
-    els.mealScheduleNote.textContent = "Ative uma refeição nas regras do perfil para ver horários sugeridos.";
+    els.mealScheduleNote.textContent = age.meals.length ? "Ative uma refeição nas regras do perfil para ver horários sugeridos." : age.note;
     return;
   }
   if (state.activeNightStart || nightRoutineIsActive()) {
@@ -3036,7 +3040,8 @@ function renderMealSchedule(prediction) {
     now,
     dayStart: safeTimeToMinutes(state.dayStart || state.lastWake, 7 * 60),
     nightStart: night.start,
-    activeTypes: rules.activeTypes,
+    nightFeedingTime: night.routineEnd,
+    activeTypes,
     completedMeals: mealsToday(),
     feedings: feedingsToday(),
     sleepIntervals
@@ -3054,7 +3059,31 @@ function renderMealSchedule(prediction) {
     const label = item.kind === "feeding" ? "Mamada" : mealTypeLabel(item.type);
     return `<li class="is-${item.status}${item.kind === "feeding" ? " is-feeding" : ""}"><div><strong>${label}</strong><small>${detail}</small></div><span>${time}</span></li>`;
   }).join("");
-  els.mealScheduleNote.textContent = "Sequência aproximada de 2h para organizar o dia; após a soneca, continua ao acordar. Mamadas seguem em livre demanda e refeições respeitam fome e saciedade.";
+  els.mealScheduleNote.textContent = age.note + " Horários aproximados, ajustados após as sonecas e pelos sinais de fome. O jantar tenta ficar 45–90 min antes da mamada noturna, sem limitar mamadas em livre demanda.";
+}
+
+function renderMealNutrition() {
+  if (!els.mealNutritionContent || !MealMenu) return;
+  const day = new Date();
+  const rules = currentMealRules();
+  const plan = currentWeeklyIngredients();
+  const labels = { grains: "Cereais/raízes", beans: "Leguminosas", vegetables: "Legumes/verduras",
+    proteins: "Carnes/ovos", fruits: "Frutas" };
+  const displayNames = Object.values(MealMenu.normalize(plan)).filter(Array.isArray).flat();
+  const foodLabel = (key) => displayNames.find((name) => MealMenu.foodKey(name) === key) || key;
+  els.mealNutritionContent.innerHTML = ["day", "week"].map((period) => {
+    const summary = MealMenu.nutritionSummary(state.meals, day, period, plan, rules);
+    const groups = summary.offered.map((group) => labels[group]).filter(Boolean);
+    const missing = summary.missing.map((group) => labels[group]).filter(Boolean);
+    const nutrients = Object.entries(summary.sources).map(([nutrient, foods]) =>
+      `<li><strong>${escapeHtml(nutrient)}</strong><span>${foods.length ? escapeHtml(foods.map(foodLabel).join(", ")) : "Sem fonte registrada"}</span></li>`).join("");
+    return `<section class="meal-nutrition-period"><h3>${period === "day" ? "Hoje" : "Nesta semana"}</h3>
+      <p><strong>Grupos registrados:</strong> ${groups.length ? escapeHtml(groups.join(", ")) : "Nenhum ainda"}</p>
+      <p><strong>Ainda sem registro:</strong> ${missing.length ? escapeHtml(missing.join(", ")) : "Nenhum dos grupos acompanhados"}</p>
+      <details><summary>Possíveis fontes de vitaminas e minerais</summary><ul>${nutrients}</ul></details>
+      <p><strong>Para complementar:</strong> ${summary.suggestions.length ? escapeHtml(summary.suggestions.join(", ")) : "Varie as próximas ofertas conforme os ingredientes disponíveis."}</p>
+    </section>`;
+  }).join("");
 }
 
 function renderDayPlanner(prediction) {
@@ -4858,10 +4887,10 @@ function tummyTimeSuggestionMinutes() {
 
 function renderReport() {
   const days = reportWeekDays(reportWeekStart);
-  const activeDays = days.filter((day) => day.napCount || day.daySleep || day.nightSleep || day.feedingCount || day.diaperCount || day.nightAwake);
+  const activeDays = days.filter((day) => day.napCount || day.daySleep || day.nightSleep || day.feedingCount || day.diaperCount);
   const previousWeekStart = addDays(reportWeekStart, -7);
   const previousDays = reportWeekDays(previousWeekStart);
-  const previousActiveDays = previousDays.filter((day) => day.napCount || day.daySleep || day.nightSleep || day.feedingCount || day.diaperCount || day.nightAwake);
+  const previousActiveDays = previousDays.filter((day) => day.napCount || day.daySleep || day.nightSleep || day.feedingCount || day.diaperCount);
   const divisor = activeDays.length || 1;
   const avgNapCount = activeDays.reduce((sum, day) => sum + day.napCount, 0) / divisor;
   const avgDaySleep = activeDays.reduce((sum, day) => sum + day.daySleep, 0) / divisor;
@@ -4873,7 +4902,6 @@ function renderReport() {
   const avgPeeOnlyCount = activeDays.reduce((sum, day) => sum + day.peeOnlyCount, 0) / divisor;
   const avgPoopOnlyCount = activeDays.reduce((sum, day) => sum + day.poopOnlyCount, 0) / divisor;
   const avgBothDiaperCount = activeDays.reduce((sum, day) => sum + day.bothDiaperCount, 0) / divisor;
-  const avgNightAwake = activeDays.reduce((sum, day) => sum + day.nightAwake, 0) / divisor;
   const avgDayAwake = activeDays.reduce((sum, day) => sum + day.dayAwake, 0) / divisor;
   const wakeWindowDays = activeDays.filter((day) => day.avgWakeWindowUsed);
   const avgWakeWindowReal = wakeWindowDays.reduce((sum, day) => sum + day.avgWakeWindowUsed, 0) / (wakeWindowDays.length || 1);
@@ -4898,7 +4926,6 @@ function renderReport() {
   if (els.avgPeeOnlyCount) els.avgPeeOnlyCount.textContent = activeDays.length ? avgPeeOnlyCount.toFixed(1).replace(".", ",") : "0";
   if (els.avgPoopOnlyCount) els.avgPoopOnlyCount.textContent = activeDays.length ? avgPoopOnlyCount.toFixed(1).replace(".", ",") : "0";
   if (els.avgBothDiaperCount) els.avgBothDiaperCount.textContent = activeDays.length ? avgBothDiaperCount.toFixed(1).replace(".", ",") : "0";
-  if (els.avgNightAwake) els.avgNightAwake.textContent = formatDuration(Math.round(avgNightAwake));
   if (els.avgDayAwake) els.avgDayAwake.textContent = activeDays.length ? formatDuration(Math.round(avgDayAwake)) : "0h";
   if (els.avgWakeWindowReal) els.avgWakeWindowReal.textContent = wakeWindowDays.length ? formatDuration(Math.round(avgWakeWindowReal)) : "-";
   if (els.avgSleepLatencyReport) els.avgSleepLatencyReport.textContent = latencyDays.length ? `${Math.round(avgSleepLatencyReport)}min` : "-";
@@ -4946,7 +4973,6 @@ function renderReportReading(activeDays, previousActiveDays, previousWeekStart) 
 
   const totalDelta = reportAverage(activeDays, "totalSleep") - reportAverage(previousActiveDays, "totalSleep");
   const dayDelta = reportAverage(activeDays, "daySleep") - reportAverage(previousActiveDays, "daySleep");
-  const nightAwakeDelta = reportAverage(activeDays, "nightAwake") - reportAverage(previousActiveDays, "nightAwake");
   const totalDirection = reportTrendDirection(totalDelta, 20);
 
   els.reportReading.dataset.state = totalDirection;
@@ -4960,7 +4986,7 @@ function renderReportReading(activeDays, previousActiveDays, previousWeekStart) 
   renderReportTrendCards([
     reportTrendCard("Sono total", totalDelta, "por dia", "delta-duration", totalDirection),
     reportTrendCard("Sono diurno", dayDelta, "por dia", "delta-duration", reportTrendDirection(dayDelta, 15)),
-    reportTrendCard("Acordada à noite", nightAwakeDelta, "por noite", "delta-duration", reportTrendDirection(nightAwakeDelta, 10))
+    reportTrendCard("Sonecas", reportAverage(activeDays, "napCount") - reportAverage(previousActiveDays, "napCount"), "por dia", "delta-decimal", "neutral")
   ]);
 }
 
@@ -4982,9 +5008,12 @@ function renderReportTrendCards(cards) {
   if (!els.reportTrendGrid) return;
   els.reportTrendGrid.innerHTML = cards.map((card) => {
     const isDelta = card.format === "delta-duration";
+    const isDecimalDelta = card.format === "delta-decimal";
     const rounded = Math.round(card.value);
     const displayValue = card.format === "decimal"
       ? card.value.toFixed(1).replace(".", ",")
+      : isDecimalDelta
+        ? `${card.value > 0 ? "+" : card.value < 0 ? "−" : ""}${Math.abs(card.value).toFixed(1).replace(".", ",")}`
       : isDelta
         ? `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${formatDuration(Math.abs(rounded))}`
         : formatDuration(rounded);
@@ -5216,43 +5245,7 @@ function averageFeedingInterval(feedings) {
 }
 
 function reportSummaryText(activeDays) {
-  const feedingDays = activeDays.filter((day) => day.feedingInterval);
-  const firstInterval = feedingDays[0]?.feedingInterval || 0;
-  const lastInterval = feedingDays[feedingDays.length - 1]?.feedingInterval || 0;
-  const pattern = firstInterval && lastInterval
-    ? Math.abs(lastInterval - firstInterval) <= 20
-      ? ` Mamadas com intervalo est\u00e1vel perto de ${formatDuration(lastInterval)}.`
-      : ` Intervalo das mamadas mudou de ${formatDuration(firstInterval)} para ${formatDuration(lastInterval)}.`
-    : "";
-  const awake = activeDays.reduce((sum, day) => sum + day.nightAwake, 0);
-  const awakeText = awake ? ` Acordada \u00e0 noite: ${formatDuration(awake)} no per\u00edodo.` : "";
-  const goalDays = activeDays.filter((day) => day.napGoalPercent);
-  const goalAverage = goalDays.length
-    ? Math.round(goalDays.reduce((sum, day) => sum + day.napGoalPercent, 0) / goalDays.length)
-    : 0;
-  const goalText = goalDays.length ? ` Meta das sonecas atingida em m\u00e9dia: ${goalAverage}%.` : "";
-  const wakeWindowDays = activeDays.filter((day) => day.avgWakeWindowUsed);
-  const realWindow = wakeWindowDays.length
-    ? Math.round(wakeWindowDays.reduce((sum, day) => sum + day.avgWakeWindowUsed, 0) / wakeWindowDays.length)
-    : 0;
-  const realWindowText = realWindow ? ` Janela real media antes das sonecas: ${formatDuration(realWindow)}.` : "";
-  const latencyDays = activeDays.filter((day) => day.avgSleepLatency);
-  const latency = latencyDays.length
-    ? Math.round(latencyDays.reduce((sum, day) => sum + day.avgSleepLatency, 0) / latencyDays.length)
-    : 0;
-  const latencyText = latency ? ` Tempo medio para adormecer: ${latency}min.` : "";
-  const mood = dominantWakeMoodLabel(activeDays);
-  const moodText = mood ? ` Humor mais comum ao acordar: ${mood}.` : "";
-  const dayAwake = activeDays.reduce((sum, day) => sum + day.dayAwake, 0);
-  const dayAwakeText = dayAwake ? ` Tempo acordada no dia: ${formatDuration(dayAwake)} no periodo.` : "";
-  const lastWindowDays = activeDays.filter((day) => day.lastWindowBeforeNight);
-  const lastWindow = lastWindowDays.length
-    ? Math.round(lastWindowDays.reduce((sum, day) => sum + day.lastWindowBeforeNight, 0) / lastWindowDays.length)
-    : 0;
-  const lastWindowText = lastWindow ? ` Ultima janela antes da noite: ${formatDuration(lastWindow)} em media.` : "";
-  const nightWakeCount = activeDays.reduce((sum, day) => sum + day.nightWakeCount, 0);
-  const nightWakeText = nightWakeCount ? ` Despertares noturnos registrados: ${nightWakeCount}.` : "";
-  return `${activeDays.length} dia${activeDays.length === 1 ? "" : "s"} com registro nesta semana.${pattern}${realWindowText}${latencyText}${moodText}${dayAwakeText}${lastWindowText}${nightWakeText}${awakeText}${goalText}`;
+  return `${activeDays.length} dia${activeDays.length === 1 ? "" : "s"} com registros nesta semana. As barras mostram cada dia; as médias acima consideram apenas dias com registros.`;
 }
 
 function handleReportFilterClick(event) {
@@ -5306,409 +5299,59 @@ function latestReportWeekWithData() {
 
 function weekHasReportData(weekStart) {
   return reportWeekDays(weekStart).some((day) => (
-    day.napCount || day.daySleep || day.nightSleep || day.feedingCount || day.diaperCount || day.nightAwake
+    day.napCount || day.daySleep || day.nightSleep || day.feedingCount || day.diaperCount
   ));
 }
 
 function renderSleepReportChart(days) {
   if (!els.reportCharts) return;
   els.reportCharts.innerHTML = `
-    ${reportTotalSleepChart(days)}
-    ${reportNapDurationChart(days)}
-    ${reportDiaperCountChart(days)}
-    ${reportSleepDiaryChart(days)}
-    ${reportWakeChart(days)}
+    ${reportSimpleSleepChart(days)}
+    ${reportSimpleNapChart(days)}
+    ${reportSimpleDiaperChart(days)}
   `;
-  els.sleepReportChart = document.querySelector("#sleepReportChart");
 }
 
-function reportTotalSleepChart(days) {
-  const width = 640;
-  const height = 260;
-  const padding = { top: 62, right: 20, bottom: 44, left: 46 };
-  const maxValue = Math.max(12 * 60, ...days.map((day) => day.totalSleep));
-  const roundedMax = Math.ceil(maxValue / 120) * 120;
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const groupWidth = plotWidth / days.length;
-  const barWidth = Math.min(48, groupWidth * 0.58);
-  const baseY = padding.top + plotHeight;
-  const scaleHeight = (value) => (value / roundedMax) * plotHeight;
-  const scaleX = (index) => padding.left + groupWidth * index + groupWidth / 2;
-  const ticks = [0, Math.round(roundedMax / 2), roundedMax];
-
-  return `
-    <svg id="sleepReportChart" class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Sono efetivo por dia">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Sono efetivo por dia</text>
-      <text class="chart-subtitle" x="18" y="41">Total dormido: noite líquida + sonecas.</text>
-      ${ticks.map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(baseY - scaleHeight(value))}" x2="${width - padding.right}" y2="${roundSvg(baseY - scaleHeight(value))}"></line><text class="chart-label" x="8" y="${roundSvg(baseY - scaleHeight(value) + 4)}">${formatDuration(value)}</text></g>`).join("")}
-      ${days.map((day, index) => {
-        const center = scaleX(index);
-        const x = center - barWidth / 2;
-        const totalHeight = scaleHeight(day.totalSleep);
-        return `
-          ${day.totalSleep ? `
-            <rect class="chart-bar total-effective" x="${roundSvg(x)}" y="${roundSvg(baseY - totalHeight)}" width="${roundSvg(barWidth)}" height="${roundSvg(totalHeight)}" rx="5"></rect>
-            <text class="chart-total-value" x="${roundSvg(center)}" y="${roundSvg(Math.max(padding.top + 12, baseY - totalHeight - 8))}">${formatDuration(day.totalSleep)}</text>
-          ` : `
-            <rect class="chart-empty-day" x="${roundSvg(x)}" y="${roundSvg(baseY - 4)}" width="${roundSvg(barWidth)}" height="4" rx="2"></rect>
-          `}
-          <text class="chart-label x" x="${roundSvg(center)}" y="${height - 14}">${day.label}</text>
-        `;
-      }).join("")}
-    </svg>`;
+function reportSimpleChart(title, description, days, maxValue, valueFor, detailFor, segmentsFor, formatValue = formatDuration) {
+  return `<section class="report-simple-chart" aria-label="${title}">
+    <h3>${title}</h3><p>${description}</p>
+    <div class="report-simple-rows">${days.map((day) => {
+      const value = Math.max(0, Number(valueFor(day)) || 0);
+      const segments = segmentsFor(day);
+      const width = (amount) => `${Math.max(0, Math.min(100, amount / maxValue * 100)).toFixed(1)}%`;
+      return `<div class="report-simple-row">
+        <span class="report-simple-day">${day.label}<small>${day.key.slice(8, 10)}/${day.key.slice(5, 7)}</small></span>
+        <div class="report-simple-middle"><div class="report-simple-track" aria-hidden="true">${segments.map((segment) =>
+          `<span class="${segment.className}" style="width:${width(segment.value)}"></span>`).join("")}</div>
+          <small>${detailFor(day)}</small></div>
+        <strong>${value ? formatValue(value) : "—"}</strong>
+      </div>`;
+    }).join("")}</div></section>`;
 }
 
-function reportLineChart(title, days, selector, typeClass, subtitle = "") {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 42, right: 18, bottom: 34, left: 46 };
-  const values = days.map(selector);
-  const maxValue = Math.max(60, ...values);
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-  const scaleX = (index) => padding.left + (days.length <= 1 ? 0 : (index / (days.length - 1)) * plotWidth);
-  const path = values.map((value, index) => `${index === 0 ? "M" : "L"} ${roundSvg(scaleX(index))} ${roundSvg(scaleY(value))}`).join(" ");
-  const ticks = [0, Math.round(maxValue / 2), maxValue];
-  return `
-    <svg id="sleepReportChart" class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">${title}</text>
-      ${subtitle ? `<text class="chart-subtitle" x="18" y="39">${subtitle}</text>` : ""}
-      ${ticks.map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="8" y="${roundSvg(scaleY(value) + 4)}">${formatDuration(value)}</text></g>`).join("")}
-      <path class="chart-line ${typeClass}" d="${path}"></path>
-      ${values.map((value, index) => value ? `<circle class="chart-point ${typeClass}" cx="${roundSvg(scaleX(index))}" cy="${roundSvg(scaleY(value))}" r="3"></circle>` : "").join("")}
-      ${days.map((day, index) => `<text class="chart-label x" x="${roundSvg(scaleX(index))}" y="${height - 10}">${day.label}</text>`).join("")}
-    </svg>`;
+function reportSimpleSleepChart(days) {
+  const max = Math.max(1, ...days.map((day) => day.totalSleep));
+  return reportSimpleChart("Sono por dia", "Barra: noite + sonecas. Valor: tempo total dormido.", days, max,
+    (day) => day.totalSleep,
+    (day) => day.totalSleep ? `Noite ${formatDuration(day.nightSleep)} · Sonecas ${formatDuration(day.daySleep)}` : "Sem registro",
+    (day) => [{ className: "report-bar-night", value: day.nightSleep },
+      { className: "report-bar-nap", value: day.daySleep }]);
 }
 
-function reportNapDurationChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 42, right: 18, bottom: 34, left: 46 };
-  const allDurations = days.flatMap((day) => day.napDurations || []);
-  const maxValue = Math.max(60, ...allDurations);
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-  const scaleX = (index) => padding.left + (days.length <= 1 ? 0 : (index / (days.length - 1)) * plotWidth);
-  const barWidth = 7;
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Duração das sonecas do dia">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Duração das sonecas</text>
-      <text class="chart-subtitle" x="18" y="39">Cada barra é uma soneca registrada no dia.</text>
-      ${[0, Math.round(maxValue / 2), maxValue].map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="8" y="${roundSvg(scaleY(value) + 4)}">${formatDuration(value)}</text></g>`).join("")}
-      ${days.map((day, dayIndex) => (day.napDurations || []).map((duration, napIndex) => {
-        const x = scaleX(dayIndex) - ((day.napDurations.length - 1) * (barWidth + 2) / 2) + napIndex * (barWidth + 2);
-        const y = scaleY(duration);
-        return `<rect class="chart-bar nap-duration" x="${roundSvg(x)}" y="${roundSvg(y)}" width="${barWidth}" height="${roundSvg(padding.top + plotHeight - y)}" rx="3"></rect>`;
-      }).join("")).join("")}
-      ${days.map((day, index) => `<text class="chart-label x" x="${roundSvg(scaleX(index))}" y="${height - 10}">${day.label}</text>`).join("")}
-    </svg>`;
+function reportSimpleNapChart(days) {
+  const max = Math.max(1, ...days.map((day) => day.daySleep));
+  return reportSimpleChart("Sonecas", "Duração total das sonecas em cada dia.", days, max,
+    (day) => day.daySleep,
+    (day) => day.napCount ? `${day.napCount} soneca${day.napCount === 1 ? "" : "s"} registrada${day.napCount === 1 ? "" : "s"}` : "Sem registro",
+    (day) => [{ className: "report-bar-nap", value: day.daySleep }]);
 }
 
-function reportDiaperCountChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 48, right: 18, bottom: 34, left: 38 };
-  const maxValue = Math.max(1, ...days.flatMap((day) => [
-    day.peeOnlyCount + day.bothDiaperCount,
-    day.poopOnlyCount + day.bothDiaperCount,
-    day.poopBombCount
-  ]));
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const groupWidth = plotWidth / days.length;
-  const barWidth = Math.min(18, groupWidth / 4);
-  const baseY = padding.top + plotHeight;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Xixi e coco por dia">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Fraldas por dia</text>
-      <text class="chart-subtitle" x="18" y="40">Numeros por dia. Xixi+coco entra em xixi e coco; coco bomba fica separado.</text>
-      <circle class="legend-dot-svg pee" cx="372" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="384" y="28">Xixi</text>
-      <circle class="legend-dot-svg poop" cx="432" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="444" y="28">Coco</text>
-      <circle class="legend-dot-svg poop-bomb" cx="496" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="508" y="28">Bomba</text>
-      ${[0, Math.ceil(maxValue / 2), maxValue].map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="16" y="${roundSvg(scaleY(value) + 4)}">${value}</text></g>`).join("")}
-      ${days.map((day, index) => {
-        const center = padding.left + groupWidth * index + groupWidth / 2;
-        const bars = [
-          { value: day.peeOnlyCount + day.bothDiaperCount, className: "pee-count", offset: -barWidth - 4 },
-          { value: day.poopOnlyCount + day.bothDiaperCount, className: "poop-count", offset: 0 },
-          { value: day.poopBombCount, className: "poop-bomb-count", offset: barWidth + 4 }
-        ];
-        return `
-          ${bars.map((bar) => {
-            const y = scaleY(bar.value);
-            const x = center + bar.offset - barWidth / 2;
-            return `
-              <rect class="chart-bar ${bar.className}" x="${roundSvg(x)}" y="${roundSvg(y)}" width="${roundSvg(barWidth)}" height="${roundSvg(baseY - y)}" rx="3"></rect>
-              ${bar.value ? `<text class="chart-bar-value" x="${roundSvg(x + barWidth / 2)}" y="${roundSvg(Math.max(padding.top + 10, y - 6))}">${bar.value}</text>` : ""}
-            `;
-          }).join("")}
-          <text class="chart-label x" x="${roundSvg(center)}" y="${height - 10}">${day.label}</text>
-        `;
-      }).join("")}
-    </svg>`;
-}
-
-function reportDiaperChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 48, right: 18, bottom: 34, left: 38 };
-  const maxValue = Math.max(1, ...days.flatMap((day) => [
-    day.peeOnlyCount + day.bothDiaperCount,
-    day.poopOnlyCount,
-    day.poopBombCount,
-    day.bothDiaperCount
-  ]));
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const groupWidth = plotWidth / days.length;
-  const barWidth = Math.min(14, groupWidth / 5);
-  const baseY = padding.top + plotHeight;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Trocas de fralda na semana">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Trocas de fralda</text>
-      <text class="chart-subtitle" x="18" y="40">Quantidade por tipo de troca: xixi, cocô, cocô bomba e xixi+cocô.</text>
-      <circle class="legend-dot-svg pee" cx="276" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="288" y="28">Xixi</text>
-      <circle class="legend-dot-svg poop" cx="336" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="348" y="28">Cocô</text>
-      <circle class="legend-dot-svg poop-bomb" cx="410" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="422" y="28">Bomba</text>
-      <circle class="legend-dot-svg both-diaper" cx="488" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="500" y="28">Xixi+cocô</text>
-      ${[0, Math.ceil(maxValue / 2), maxValue].map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="16" y="${roundSvg(scaleY(value) + 4)}">${value}</text></g>`).join("")}
-      ${days.map((day, index) => {
-        const center = padding.left + groupWidth * index + groupWidth / 2;
-        const bars = [
-          { value: day.peeOnlyCount, className: "pee-count", offset: -barWidth * 1.5 - 5 },
-          { value: day.poopOnlyCount, className: "poop-count", offset: -barWidth / 2 - 2 },
-          { value: day.poopBombCount, className: "poop-bomb-count", offset: barWidth / 2 + 2 },
-          { value: day.bothDiaperCount, className: "both-diaper-count", offset: barWidth * 1.5 + 5 }
-        ];
-        return `
-          ${bars.map((bar) => {
-            const y = scaleY(bar.value);
-            return `<rect class="chart-bar ${bar.className}" x="${roundSvg(center + bar.offset - barWidth / 2)}" y="${roundSvg(y)}" width="${roundSvg(barWidth)}" height="${roundSvg(baseY - y)}" rx="3"></rect>`;
-          }).join("")}
-          <text class="chart-label x" x="${roundSvg(center)}" y="${height - 10}">${day.label}</text>
-        `;
-      }).join("")}
-    </svg>`;
-}
-
-function reportSleepDiaryChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 48, right: 18, bottom: 34, left: 38 };
-  const maxValue = Math.max(1, ...days.flatMap((day) => [day.napCount - day.cribEnd, day.cribHelpYes, day.cribAlone]));
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const groupWidth = plotWidth / days.length;
-  const barWidth = Math.min(12, groupWidth / 5);
-  const baseY = padding.top + plotHeight;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Diário do sono na semana">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Diário do sono</text>
-      <text class="chart-subtitle" x="18" y="40">Migração de colo para berço com ajuda e berço sozinha.</text>
-      <circle class="legend-dot-svg lap" cx="338" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="350" y="28">Colo</text>
-      <circle class="legend-dot-svg crib-help" cx="398" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="410" y="28">Berço ajuda</text>
-      <circle class="legend-dot-svg crib" cx="510" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="522" y="28">Sozinha</text>
-      ${[0, Math.ceil(maxValue / 2), maxValue].map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="16" y="${roundSvg(scaleY(value) + 4)}">${value}</text></g>`).join("")}
-      ${days.map((day, index) => {
-        const center = padding.left + groupWidth * index + groupWidth / 2;
-        const lapCount = Math.max(0, day.napCount - day.cribEnd);
-        const bars = [
-          { value: lapCount, className: "diary-lap", offset: -barWidth - 3 },
-          { value: day.cribHelpYes, className: "diary-crib-help", offset: 0 },
-          { value: day.cribAlone, className: "diary-crib", offset: barWidth + 3 }
-        ];
-        return `
-          ${bars.map((bar) => {
-            const y = scaleY(bar.value);
-            return `<rect class="chart-bar ${bar.className}" x="${roundSvg(center + bar.offset - barWidth / 2)}" y="${roundSvg(y)}" width="${roundSvg(barWidth)}" height="${roundSvg(baseY - y)}" rx="3"></rect>`;
-          }).join("")}
-          <text class="chart-label x" x="${roundSvg(center)}" y="${height - 10}">${day.label}</text>
-        `;
-      }).join("")}
-    </svg>`;
-}
-
-function reportDistributionChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 42, right: 18, bottom: 34, left: 46 };
-  const maxValue = Math.max(60, ...days.map((day) => day.totalSleep));
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-  const scaleX = (index) => padding.left + (days.length <= 1 ? 0 : (index / (days.length - 1)) * plotWidth);
-  const barWidth = 22;
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Distribuição do sono durante o dia">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Distribuição do sono</text>
-      <text class="chart-subtitle" x="18" y="39">Sonecas + sono noturno por dia da semana.</text>
-      ${[0, Math.round(maxValue / 2), maxValue].map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="8" y="${roundSvg(scaleY(value) + 4)}">${formatDuration(value)}</text></g>`).join("")}
-      ${days.map((day, index) => {
-        const x = scaleX(index) - barWidth / 2;
-        const nightY = scaleY(day.nightSleep);
-        const dayY = scaleY(day.totalSleep);
-        const base = padding.top + plotHeight;
-        return `
-          <rect class="chart-bar night-stack" x="${roundSvg(x)}" y="${roundSvg(nightY)}" width="${barWidth}" height="${roundSvg(base - nightY)}" rx="4"></rect>
-          <rect class="chart-bar day-stack" x="${roundSvg(x)}" y="${roundSvg(dayY)}" width="${barWidth}" height="${roundSvg(nightY - dayY)}" rx="4"></rect>
-        `;
-      }).join("")}
-      ${days.map((day, index) => `<text class="chart-label x" x="${roundSvg(scaleX(index))}" y="${height - 10}">${day.label}</text>`).join("")}
-    </svg>`;
-}
-
-function reportDistributionChart(days) {
-  const width = 640;
-  const height = 230;
-  const daySleep = days.reduce((sum, day) => sum + day.daySleep, 0);
-  const nightSleep = days.reduce((sum, day) => sum + day.nightSleep, 0);
-  const total = Math.max(1, daySleep + nightSleep);
-  const radius = 62;
-  const circumference = 2 * Math.PI * radius;
-  const dayLength = circumference * (daySleep / total);
-  const nightLength = circumference - dayLength;
-  const dayPercent = Math.round((daySleep / total) * 100);
-  const nightPercent = 100 - dayPercent;
-
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Distribuicao do sono durante o dia">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Distribuicao do sono</text>
-      <text class="chart-subtitle" x="18" y="39">Rosca da semana: sonecas x sono noturno.</text>
-      <g transform="translate(168 124) rotate(-90)">
-        <circle class="donut-bg" cx="0" cy="0" r="${radius}"></circle>
-        <circle class="donut-segment night" cx="0" cy="0" r="${radius}" stroke-dasharray="${roundSvg(nightLength)} ${roundSvg(circumference - nightLength)}" stroke-dashoffset="0"></circle>
-        <circle class="donut-segment day" cx="0" cy="0" r="${radius}" stroke-dasharray="${roundSvg(dayLength)} ${roundSvg(circumference - dayLength)}" stroke-dashoffset="${roundSvg(-nightLength)}"></circle>
-      </g>
-      <text class="donut-total" x="168" y="116" text-anchor="middle">${formatDuration(total)}</text>
-      <text class="chart-subtitle" x="168" y="136" text-anchor="middle">sono total</text>
-      <circle class="legend-dot-svg day" cx="318" cy="88" r="5"></circle>
-      <text class="chart-label" x="332" y="92">Sonecas: ${formatDuration(daySleep)} (${dayPercent}%)</text>
-      <circle class="legend-dot-svg night" cx="318" cy="126" r="5"></circle>
-      <text class="chart-label" x="332" y="130">Sono noturno: ${formatDuration(nightSleep)} (${nightPercent}%)</text>
-    </svg>`;
-}
-
-function reportDistributionChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 58, right: 20, bottom: 42, left: 46 };
-  const maxValue = Math.max(12 * 60, ...days.map((day) => day.totalSleep));
-  const roundedMax = Math.ceil(maxValue / 120) * 120;
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const groupWidth = plotWidth / days.length;
-  const barWidth = Math.min(38, groupWidth * 0.55);
-  const baseY = padding.top + plotHeight;
-  const scaleHeight = (value) => (value / roundedMax) * plotHeight;
-  const ticks = [0, Math.round(roundedMax / 2), roundedMax];
-
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Distribuicao do sono por dia da semana">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Distribuicao do sono</text>
-      <text class="chart-subtitle" x="18" y="40">Por dia da semana selecionada: sono noturno + sonecas.</text>
-      <circle class="legend-dot-svg night" cx="398" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="410" y="28">Noite</text>
-      <circle class="legend-dot-svg day" cx="470" cy="24" r="5"></circle>
-      <text class="chart-legend-label" x="482" y="28">Sonecas</text>
-      ${ticks.map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(baseY - scaleHeight(value))}" x2="${width - padding.right}" y2="${roundSvg(baseY - scaleHeight(value))}"></line><text class="chart-label" x="8" y="${roundSvg(baseY - scaleHeight(value) + 4)}">${formatDuration(value)}</text></g>`).join("")}
-      ${days.map((day, index) => {
-        const x = padding.left + groupWidth * index + (groupWidth - barWidth) / 2;
-        const nightHeight = scaleHeight(day.nightSleep);
-        const dayHeight = scaleHeight(day.daySleep);
-        const totalHeight = nightHeight + dayHeight;
-        return `
-          ${day.totalSleep ? `
-            <rect class="chart-bar night-stack" x="${roundSvg(x)}" y="${roundSvg(baseY - nightHeight)}" width="${roundSvg(barWidth)}" height="${roundSvg(nightHeight)}" rx="5"></rect>
-            <rect class="chart-bar day-stack" x="${roundSvg(x)}" y="${roundSvg(baseY - totalHeight)}" width="${roundSvg(barWidth)}" height="${roundSvg(dayHeight)}" rx="5"></rect>
-          ` : `<rect class="chart-empty-day" x="${roundSvg(x)}" y="${roundSvg(baseY - 4)}" width="${roundSvg(barWidth)}" height="4" rx="2"></rect>`}
-          <text class="chart-label x" x="${roundSvg(x + barWidth / 2)}" y="${height - 14}">${day.label}</text>
-        `;
-      }).join("")}
-    </svg>`;
-}
-
-function reportWakeChart(days) {
-  const width = 640;
-  const height = 230;
-  const padding = { top: 42, right: 18, bottom: 34, left: 46 };
-  const maxValue = Math.max(1, ...days.flatMap((day) => [day.dayWakeCount, day.nightWakeCount]));
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-  const scaleX = (index) => padding.left + (days.length <= 1 ? 0 : (index / (days.length - 1)) * plotWidth);
-  const pathFor = (selector) => days.map((day, index) => `${index === 0 ? "M" : "L"} ${roundSvg(scaleX(index))} ${roundSvg(scaleY(selector(day)))}`).join(" ");
-  return `
-    <svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Despertares diurnos e noturnos">
-      <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-      <text class="chart-title" x="18" y="24">Despertares</text>
-      <text class="chart-subtitle" x="18" y="39">Diurno considera fim de sonecas; noturno considera pausas acordada.</text>
-      ${[0, Math.ceil(maxValue / 2), maxValue].map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="18" y="${roundSvg(scaleY(value) + 4)}">${value}</text></g>`).join("")}
-      <path class="chart-line day" d="${pathFor((day) => day.dayWakeCount)}"></path>
-      <path class="chart-line awake" d="${pathFor((day) => day.nightWakeCount)}"></path>
-      ${days.map((day, index) => `<text class="chart-label x" x="${roundSvg(scaleX(index))}" y="${height - 10}">${day.label}</text>`).join("")}
-    </svg>`;
-}
-
-function renderLegacySleepReportChart(days) {
-  if (!els.sleepReportChart) return;
-
-  const width = 640;
-  const height = 260;
-  const padding = { top: 18, right: 18, bottom: 34, left: 42 };
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const maxValue = Math.max(60, ...days.flatMap((day) => [day.daySleep, day.nightSleep, day.totalSleep, day.nightAwake]));
-  const maxCount = Math.max(1, ...days.flatMap((day) => [day.napCount, day.feedingCount]));
-  const scaleY = (value) => padding.top + plotHeight - (value / maxValue) * plotHeight;
-  const scaleCountY = (value) => padding.top + plotHeight - (value / maxCount) * Math.min(90, plotHeight * 0.46);
-  const scaleX = (index) => padding.left + (days.length <= 1 ? 0 : (index / (days.length - 1)) * plotWidth);
-  const pathFor = (selector) => days.map((day, index) => `${index === 0 ? "M" : "L"} ${roundSvg(scaleX(index))} ${roundSvg(scaleY(selector(day)))}`).join(" ");
-  const countPathFor = (selector) => days.map((day, index) => `${index === 0 ? "M" : "L"} ${roundSvg(scaleX(index))} ${roundSvg(scaleCountY(selector(day)))}`).join(" ");
-  const tickValues = [0, Math.round(maxValue / 2), maxValue];
-  const labelIndexes = [0, Math.floor((days.length - 1) / 2), days.length - 1];
-  const barWidth = 10;
-
-  els.sleepReportChart.innerHTML = `
-    <rect class="chart-bg" x="0" y="0" width="${width}" height="${height}" rx="8"></rect>
-    ${tickValues.map((value) => `<g><line class="chart-grid" x1="${padding.left}" y1="${roundSvg(scaleY(value))}" x2="${width - padding.right}" y2="${roundSvg(scaleY(value))}"></line><text class="chart-label" x="8" y="${roundSvg(scaleY(value) + 4)}">${formatDuration(value)}</text></g>`).join("")}
-    ${days.map((day, index) => `<rect class="chart-bar nap-count" x="${roundSvg(scaleX(index) - barWidth - 1)}" y="${roundSvg(scaleCountY(day.napCount))}" width="${barWidth}" height="${roundSvg(padding.top + plotHeight - scaleCountY(day.napCount))}" rx="3"></rect>`).join("")}
-    ${days.map((day, index) => `<rect class="chart-bar feed-count" x="${roundSvg(scaleX(index) + 1)}" y="${roundSvg(scaleCountY(day.feedingCount))}" width="${barWidth}" height="${roundSvg(padding.top + plotHeight - scaleCountY(day.feedingCount))}" rx="3"></rect>`).join("")}
-    <path class="chart-line day" d="${pathFor((day) => day.daySleep)}"></path>
-    <path class="chart-line night" d="${pathFor((day) => day.nightSleep)}"></path>
-    <path class="chart-line total" d="${pathFor((day) => day.totalSleep)}"></path>
-    <path class="chart-line awake" d="${pathFor((day) => day.nightAwake)}"></path>
-    <path class="chart-line feed" d="${countPathFor((day) => day.feedingCount)}"></path>
-    ${days.map((day, index) => day.totalSleep ? `<circle class="chart-point total" cx="${roundSvg(scaleX(index))}" cy="${roundSvg(scaleY(day.totalSleep))}" r="3"></circle>` : "").join("")}
-    ${labelIndexes.map((index) => `<text class="chart-label x" x="${roundSvg(scaleX(index))}" y="${height - 10}">${days[index] ? days[index].label : ""}</text>`).join("")}
-  `;
+function reportSimpleDiaperChart(days) {
+  const max = Math.max(1, ...days.map((day) => day.diaperCount));
+  return reportSimpleChart("Fraldas", "Quantidade de trocas por dia.", days, max,
+    (day) => day.diaperCount,
+    (day) => day.diaperCount ? `Xixi ${day.peeOnlyCount} · Cocô ${day.poopOnlyCount} · Ambos ${day.bothDiaperCount} · Bomba ${day.poopBombCount}` : "Sem registro",
+    (day) => [{ className: "report-bar-diaper", value: day.diaperCount }], String);
 }
 
 function napIdentity(nap) {
@@ -10359,7 +10002,8 @@ function renderFoodCatalog() {
 function mealRulesControls() {
   return [els.mealActiveMorningSnack, els.mealActiveLunch, els.mealActiveAfternoonSnack, els.mealActiveDinner,
     els.mealCountVegetables, els.mealCountProteins, els.mealCountGreens, els.mealCountGrains,
-    els.mealCountBeans, els.mealCountFruits, els.mealRotateEffects, els.mealMondayEffect];
+    els.mealCountBeans, els.mealCountFruits, els.mealRotateEffects, els.mealMondayEffect,
+    els.mealRestrictedFoods];
 }
 
 function currentMealRules() {
@@ -10368,8 +10012,11 @@ function currentMealRules() {
 
 function renderMealTypeOptions() {
   const rules = currentMealRules();
-  [...els.mealType.options].forEach((option) => { option.disabled = !rules.activeTypes[option.value]; });
-  if (!rules.activeTypes[els.mealType.value]) {
+  const age = MealMenu.ageGuidance(currentBabyAgeMonths());
+  [...els.mealType.options].forEach((option) => {
+    option.disabled = !rules.activeTypes[option.value] || !age.meals.includes(option.value);
+  });
+  if (![...els.mealType.options].some((option) => option.value === els.mealType.value && !option.disabled)) {
     els.mealType.value = [...els.mealType.options].find((option) => !option.disabled)?.value || "";
   }
 }
@@ -10388,6 +10035,7 @@ function renderMealRules() {
     .forEach(([field, group]) => { field.value = String(rules.counts[group]); });
   els.mealRotateEffects.checked = rules.rotateEffects;
   els.mealMondayEffect.value = rules.mondayEffect;
+  els.mealRestrictedFoods.value = rules.restrictedFoods.join(", ");
   els.mealMondayEffect.disabled = !rules.rotateEffects;
   els.mealRulesStatus.textContent = state.mealRules
     ? state.mealRules.synced ? "Regras sincronizadas entre aparelhos." : "Regras salvas neste aparelho; aguardando sincronização."
@@ -10406,15 +10054,16 @@ function mealRulesFromForm() {
       beans: Number(els.mealCountBeans.value), fruits: Number(els.mealCountFruits.value)
     },
     rotateEffects: els.mealRotateEffects.checked,
-    mondayEffect: els.mealMondayEffect.value
+    mondayEffect: els.mealMondayEffect.value,
+    restrictedFoods: MealMenu.ingredients(els.mealRestrictedFoods.value)
   };
 }
 
 function saveMealRulesFromForm() {
   const fields = [els.mealCountVegetables, els.mealCountProteins, els.mealCountGreens,
     els.mealCountGrains, els.mealCountBeans, els.mealCountFruits];
-  if (fields.some((field) => field.value === "" || !Number.isInteger(Number(field.value)) || Number(field.value) < 0 || Number(field.value) > 5)) {
-    els.mealRulesStatus.textContent = "Use quantidades inteiras de 0 a 5.";
+  if (fields.some((field) => field.value === "" || !Number.isInteger(Number(field.value)) || Number(field.value) < Number(field.min) || Number(field.value) > 5)) {
+    els.mealRulesStatus.textContent = "Use quantidades inteiras dentro dos limites indicados (1 para cada grupo essencial).";
     return;
   }
   const rules = mealRulesFromForm();
@@ -10552,12 +10201,25 @@ function selectedMealOption() {
   return els.mealSuggestions.querySelector('input[name="mealSuggestion"]:checked')?.value || "";
 }
 
+function mealSuggestionContext(at) {
+  const recentDiapers = (state.diapers || []).filter((diaper) => {
+    const changedAt = new Date(diaper.at);
+    return !Number.isNaN(changedAt.getTime()) &&
+      changedAt <= at && at - changedAt <= 48 * 60 * 60 * 1000;
+  });
+  return {
+    ageMonths: currentBabyAgeMonths(),
+    history: state.meals || [],
+    bowelPreference: recentDiapers.length && !recentDiapers.some(diaperHasPoop) ? "loosen" : ""
+  };
+}
+
 function renderMealSuggestions() {
   const at = els.mealTime.value ? new Date(els.mealTime.value) : new Date();
   const mealType = els.mealType.value;
   const rules = currentMealRules();
   els.mealSuggestionsTitle.textContent = `Sugestões para ${mealTypeLabel(mealType).toLowerCase()}`;
-  const suggestions = Number.isNaN(at.getTime()) ? [] : MealMenu.suggestions(state.weeklyIngredients, at, mealType, rules);
+  const suggestions = Number.isNaN(at.getTime()) ? [] : MealMenu.suggestions(state.weeklyIngredients, at, mealType, rules, mealSuggestionContext(at));
   els.mealSuggestions.innerHTML = suggestions.map((food, index) =>
     `<label class="meal-suggestion"><input type="radio" name="mealSuggestion" value="${index}"><span>${escapeHtml(food)}</span></label>`
   ).join("") + '<label class="meal-suggestion"><input type="radio" name="mealSuggestion" value="other"><span>Outros — escrever o que comeu</span></label>';
@@ -10571,10 +10233,11 @@ function renderMealSuggestions() {
     .forEach(([group, label]) => {
       if (rules.counts[group] > plan[group].length) missing.push(`${rules.counts[group]} ${label}`);
     });
+  const restrictionHint = rules.restrictedFoods.length ? "Confira também os alimentos restritos ou ainda não liberados nas regras do perfil." : "";
   els.mealSuggestionsHint.textContent = rotation + (suggestions.length === 3 ? "Escolha uma opção ou escreva em Outros."
     : suggestions.length ? "Há poucas combinações possíveis nesta semana; cadastre mais ingredientes para ver três opções."
-      : mealType === "morningSnack" || mealType === "afternoonSnack" ? `Cadastre ${rules.counts.fruits} fruta(s) da semana para receber sugestões de lanche.`
-        : `Para sugerir ${mealType === "dinner" ? "o jantar" : "o almoço"}, cadastre ${missing.join(", ") || "ingredientes para a semana escolhida"}.`);
+      : mealType === "morningSnack" || mealType === "afternoonSnack" ? `Cadastre ${rules.counts.fruits} fruta(s) liberada(s) da semana para receber sugestões de lanche. ${restrictionHint}`
+        : `Para sugerir ${mealType === "dinner" ? "o jantar" : "o almoço"}, cadastre ${missing.join(", ") || "ingredientes liberados dos quatro grupos para a semana escolhida"}. ${restrictionHint}`);
 }
 
 function saveWeeklyIngredientsFromForm() {
@@ -11103,7 +10766,8 @@ function applyVerifiedLiviaBirthDate(profile) {
 function saveMeal() {
   if (els.saveMeal.disabled) return;
   const choice = selectedMealOption();
-  const suggestions = MealMenu.suggestions(state.weeklyIngredients, els.mealTime.value ? new Date(els.mealTime.value) : new Date(), els.mealType.value, currentMealRules());
+  const suggestionTime = els.mealTime.value ? new Date(els.mealTime.value) : new Date();
+  const suggestions = MealMenu.suggestions(state.weeklyIngredients, suggestionTime, els.mealType.value, currentMealRules(), mealSuggestionContext(suggestionTime));
   const food = choice === "other" ? els.mealFood.value.trim().replace(/\s+/g, " ")
     : choice === "" ? "" : suggestions[Number(choice)] || "";
   const at = els.mealTime.value ? new Date(els.mealTime.value) : new Date();

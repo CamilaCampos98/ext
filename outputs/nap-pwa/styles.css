@@ -386,6 +386,18 @@ main {
 .meal-timing-list li.is-feeding strong { color: #d7c7ff; }
 .meal-timing-list li.is-unavailable > span, .meal-timing-list li.is-passed > span { color: var(--muted); font-size: .78rem; }
 .meal-timing-note { margin: 0; }
+.meal-nutrition-panel { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); }
+.meal-nutrition-panel > summary { color: var(--accent-strong); font-size: .83rem; font-weight: 700; cursor: pointer; }
+.meal-nutrition-panel > summary small { color: var(--muted); font-size: .72rem; font-weight: 400; }
+.meal-nutrition-period { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(168,216,240,.05); }
+.meal-nutrition-period h3 { margin: 0 0 7px; font-size: .9rem; }
+.meal-nutrition-period p { margin: 6px 0; color: var(--muted); font-size: .76rem; line-height: 1.4; }
+.meal-nutrition-period p strong { color: var(--ink); }
+.meal-nutrition-period details { margin: 9px 0; color: var(--accent-strong); font-size: .76rem; }
+.meal-nutrition-period ul { display: grid; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
+.meal-nutrition-period li { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 7px; color: var(--muted); }
+.meal-nutrition-period li strong { color: var(--ink); }
+.meal-nutrition-panel > .fineprint { margin: 10px 0 0; font-size: .72rem; line-height: 1.4; }
 .food-catalog-entry { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 48px; margin: 14px 0 18px; padding: 10px 13px; border: 1px solid rgba(168,216,240,.35); border-radius: 12px; background: rgba(168,216,240,.09); color: var(--accent-strong); text-align: left; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
 .food-catalog-entry .fa-chevron-right { margin-left: auto; }
 .food-catalog-card[hidden], .nap-start-card[hidden] { display: none !important; }
@@ -2872,7 +2884,24 @@ select {
   display: grid;
   grid-template-columns: 1fr;
   gap: 12px;
+  margin-top: 14px;
 }
+
+.report-simple-chart { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: rgba(12, 18, 44, .58); }
+.report-simple-chart h3 { margin: 0; font-size: 1rem; }
+.report-simple-chart > p { margin: 4px 0 13px; color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.report-simple-rows { display: grid; gap: 7px; }
+.report-simple-row { display: grid; grid-template-columns: 53px minmax(0, 1fr) 60px; gap: 9px; align-items: center; min-width: 0; }
+.report-simple-day { color: var(--ink); font-size: .78rem; font-weight: 800; }
+.report-simple-day small { display: block; color: var(--muted); font-size: .66rem; font-weight: 500; }
+.report-simple-middle { min-width: 0; }
+.report-simple-track { display: flex; overflow: hidden; width: 100%; height: 13px; border-radius: 99px; background: rgba(168, 216, 240, .09); }
+.report-simple-track span { display: block; height: 100%; }
+.report-bar-night { background: #8e83ed; }
+.report-bar-nap { background: #84d4ef; }
+.report-bar-diaper { background: #9ee6d3; }
+.report-simple-middle > small { display: block; overflow-wrap: anywhere; margin-top: 3px; color: var(--muted); font-size: .67rem; line-height: 1.3; }
+.report-simple-row > strong { color: var(--ink); text-align: right; font-size: .82rem; font-variant-numeric: tabular-nums; }
 
 .report-chart {
   display: block;
@@ -3834,6 +3863,12 @@ select {
 }
 
 @media (max-width: 560px) {
+  .report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-grid div { min-height: 68px; padding: 10px; }
+  .report-grid strong { margin-top: 5px; font-size: 1.05rem; }
+  .report-simple-chart { padding: 12px; }
+  .report-simple-row { grid-template-columns: 48px minmax(0, 1fr) 52px; gap: 6px; }
+  .report-simple-row > strong { font-size: .76rem; }
   .report-filter {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

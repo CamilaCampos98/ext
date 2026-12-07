@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261130.v2">
+    <link rel="stylesheet" href="styles.css?v=20261207.v2">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -109,6 +109,11 @@
           </div>
           <ol class="meal-timing-list" id="mealScheduleList"></ol>
           <p class="fineprint meal-timing-note" id="mealScheduleNote">Horários aproximados; mamadas continuam em livre demanda.</p>
+          <details class="meal-nutrition-panel" id="mealNutritionPanel">
+            <summary>Acompanhamento alimentar <small>dia e semana</small></summary>
+            <div id="mealNutritionContent"></div>
+            <p class="fineprint">O painel mostra alimentos registrados, não a quantidade ingerida nem a adequação nutricional. <a href="https://www.gov.br/saude/pt-br/composicao/saps/promocao-da-saude/guias-alimentares/publicacoes/guia_da_crianca_2019.pdf/view" target="_blank" rel="noopener noreferrer">Guia Alimentar do Ministério da Saúde</a>.</p>
+          </details>
         </section>
 
         <section class="panel timer-panel">
@@ -201,16 +206,20 @@
                 <p class="fineprint">Quantidade de ingredientes diferentes em cada prato principal (almoço e jantar), não tamanho da porção:</p>
                 <div class="meal-rule-grid">
                   <label>Legumes<input id="mealCountVegetables" type="number" min="0" max="5" step="1"></label>
-                  <label>Proteínas<input id="mealCountProteins" type="number" min="0" max="5" step="1"></label>
+                  <label>Proteínas<input id="mealCountProteins" type="number" min="1" max="5" step="1"></label>
                   <label>Vegetais verdes<input id="mealCountGreens" type="number" min="0" max="5" step="1"></label>
-                  <label>Grãos/tubérculos<input id="mealCountGrains" type="number" min="0" max="5" step="1"></label>
-                  <label>Feijões/leguminosas<input id="mealCountBeans" type="number" min="0" max="5" step="1"></label>
-                  <label>Frutas por lanche<input id="mealCountFruits" type="number" min="0" max="5" step="1"></label>
+                  <label>Grãos/tubérculos<input id="mealCountGrains" type="number" min="1" max="5" step="1"></label>
+                  <label>Feijões/leguminosas<input id="mealCountBeans" type="number" min="1" max="5" step="1"></label>
+                  <label>Frutas por lanche<input id="mealCountFruits" type="number" min="1" max="5" step="1"></label>
                 </div>
                 <div class="meal-rotation-row">
                   <label><input id="mealRotateEffects" type="checkbox"> Alternar prioridade “prende/solta” por dia</label>
                   <label>Começar a semana priorizando<select id="mealMondayEffect"><option value="loosen">Solta</option><option value="bind">Prende</option></select></label>
                 </div>
+                <label>Alimentos com alergia ou ainda não liberados
+                  <textarea id="mealRestrictedFoods" rows="2" placeholder="Ex.: ovo, peixe (se houver orientação para evitar)"></textarea>
+                </label>
+                <p class="fineprint">Separe por vírgulas. Esses alimentos não entrarão nas sugestões; confirme restrições com o profissional de saúde.</p>
                 <button class="primary" id="saveMealRules" type="button">Salvar regras</button>
                 <p class="fineprint" id="mealRulesStatus" role="status"></p>
               </div>
@@ -223,8 +232,8 @@
                   <label>Proteínas<textarea id="weeklyProteins" rows="2" placeholder="Ex.: frango, ovo"></textarea></label>
                   <label>Legumes<textarea id="weeklyVegetables" rows="2" placeholder="Ex.: abóbora, cenoura, chuchu"></textarea></label>
                   <label>Vegetais verdes<textarea id="weeklyGreens" rows="2" placeholder="Ex.: couve, brócolis"></textarea></label>
-                  <label>Grãos/tubérculos<textarea id="weeklyGrains" rows="2" placeholder="Opcional, conforme a regra"></textarea></label>
-                  <label>Feijões/leguminosas<textarea id="weeklyBeans" rows="2" placeholder="Opcional, conforme a regra"></textarea></label>
+                  <label>Grãos/tubérculos<textarea id="weeklyGrains" rows="2" placeholder="Ex.: arroz, batata-doce"></textarea></label>
+                  <label>Feijões/leguminosas<textarea id="weeklyBeans" rows="2" placeholder="Ex.: feijão, lentilha"></textarea></label>
                 </div>
                 <p class="fineprint">Separe os ingredientes por vírgula ou linha.</p>
                 <details class="meal-effects-details" id="mealEffectsDetails"><summary>Classificar “prende/solta”</summary>
@@ -486,10 +495,6 @@
             <strong id="avgFeedingCount">0</strong>
           </div>
           <div>
-            <span>Acordada à noite</span>
-            <strong id="avgNightAwake">0min</strong>
-          </div>
-          <div>
             <span>Janela real</span>
             <strong id="avgWakeWindowReal">0min</strong>
           </div>
@@ -502,16 +507,7 @@
             <strong id="avgDiaperCount">0</strong>
           </div>
         </div>
-        <div class="report-chart-wrap report-chart-grid" id="reportCharts">
-          <svg id="sleepReportChart" class="report-chart" viewBox="0 0 640 260" role="img" aria-label="Progressão do sono na semana"></svg>
-        </div>
-        <div class="dashboard-legend report-legend">
-          <span class="legend-item"><i class="legend-dot nap"></i>Diurno</span>
-          <span class="legend-item"><i class="legend-dot night"></i>Noturno</span>
-          <span class="legend-item"><i class="legend-dot total"></i>Total</span>
-          <span class="legend-item"><i class="legend-dot feed"></i>Mamadas</span>
-          <span class="legend-item"><i class="legend-dot awake"></i>Acordada</span>
-        </div>
+        <div class="report-chart-grid" id="reportCharts"></div>
         <p class="fineprint" id="reportSummary">Sem registros suficientes para calcular a média.</p>
       </div>
     </div>
@@ -892,9 +888,9 @@
     <script src="baby-age.js?v=20260928.5" defer></script>
     <script src="pumping-calculations.js?v=20260928.3" defer></script>
     <script src="stock-pots.js?v=20260928.3" defer></script>
-    <script src="meal-menu.js?v=20261028.v1" defer></script>
+    <script src="meal-menu.js?v=20261207.v1" defer></script>
     <script src="food-catalog.js?v=20261127.v1" defer></script>
-    <script src="meal-schedule.js?v=20261202.v1" defer></script>
-    <script src="app.js?v=20261202.v2" defer></script>
+    <script src="meal-schedule.js?v=20261207.v1" defer></script>
+    <script src="app.js?v=20261207.v2" defer></script>
   </body>
 </html>

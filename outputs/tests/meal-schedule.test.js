@@ -236,7 +236,17 @@ test("mamada sugerida não empurra refeição para depois da janela do dia", () 
     completedMeals: [{ mealType: "afternoonSnack", at: "2026-11-03T14:00:00" }] });
   const dinner = result.find((item) => item.type === "dinner");
   assert.equal(dinner.status, "suggested");
-  assert.equal(dinner.time, 16 * 60);
+  assert.equal(dinner.time, 17 * 60);
+});
+
+test("jantar tenta ficar de 45 a 90 minutos antes da mamada noturna sem invadir soneca", () => {
+  const result = MealSchedule.dayRhythm({ ...base, now: 15 * 60, nightStart: 18 * 60 + 30,
+    nightFeedingTime: 19 * 60, activeTypes: { dinner: true },
+    feedings: [{ at: "2026-11-03T15:00:00" }],
+    sleepIntervals: [{ start: 16 * 60 + 45, end: 17 * 60 + 20 }] });
+  const dinner = result.find((item) => item.type === "dinner");
+  assert.equal(dinner.status, "suggested");
+  assert.ok(dinner.time >= 17 * 60 + 30 && dinner.time <= 18 * 60 + 15);
 });
 
 test("após soneca longa, almoço aparece antes do lanche da tarde", () => {
