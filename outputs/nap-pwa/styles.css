@@ -49,9 +49,46 @@
   font-weight: 700;
   text-align: left;
 }
-.sleep-signals-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin: .7rem 0; }
-.sleep-signals-options label { display: flex; align-items: flex-start; gap: .4rem; padding: .55rem; border: 1px solid rgba(173, 212, 239, .2); border-radius: .6rem; font-size: .84rem; }
-.sleep-signals-options input { flex: 0 0 auto; margin-top: .15rem; }
+.sleep-signals-card { overflow-x: hidden; }
+.sleep-signals-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+  max-height: min(40vh, 340px);
+  max-height: min(40dvh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sleep-signals-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid rgba(173, 212, 239, .25);
+  border-radius: 8px;
+  font-size: .82rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.sleep-signals-options label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sleep-signals-options input[type="checkbox"] {
+  appearance: auto;
+  flex: 0 0 18px;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: var(--lavender);
+}
+.sleep-signals-card > label { margin-top: 12px; }
+.sleep-signals-card > .primary { margin-top: 16px; }
 @media (max-width: 480px) { .sleep-signals-options { grid-template-columns: 1fr; } }
 
 * {

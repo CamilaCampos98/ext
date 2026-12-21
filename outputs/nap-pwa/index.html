@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261207.v4">
+    <link rel="stylesheet" href="styles.css?v=20261207.v5">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -744,22 +744,22 @@
     </div>
 
     <div class="sheet" id="sleepSignalsSheet" aria-hidden="true">
-      <div class="sheet-card nap-start-card">
+      <div class="sheet-card nap-start-card sleep-signals-card">
         <button class="icon-button close" id="closeSleepSignals" type="button" aria-label="Fechar">x</button>
         <p class="label">Observação da Lívia</p>
         <h2>Sinais de sono</h2>
         <p class="fineprint">Registre quando notar, mesmo antes da janela. Vermelhidão isolada não confirma sono.</p>
         <div class="sleep-signals-options" id="sleepSignalsOptions">
-          <label><input type="checkbox" value="rubEyes"> Esfregando os olhos</label>
-          <label><input type="checkbox" value="yawn"> Bocejando</label>
-          <label><input type="checkbox" value="distant"> Olhar parado ou distante</label>
-          <label><input type="checkbox" value="lostInterest"> Perdendo o interesse nas brincadeiras</label>
-          <label><input type="checkbox" value="wantsLap"> Procurando colo</label>
-          <label><input type="checkbox" value="headDown"> Encostando a cabeça</label>
-          <label><input type="checkbox" value="irritable"> Irritabilidade</label>
-          <label><input type="checkbox" value="slow"> Movimentos mais lentos</label>
-          <label><input type="checkbox" value="agitated"> Agitação diferente do habitual</label>
-          <label><input type="checkbox" value="redEyes"> Vermelhidão ao redor dos olhos</label>
+          <label><input type="checkbox" value="rubEyes"><span>Esfregando os olhos</span></label>
+          <label><input type="checkbox" value="yawn"><span>Bocejando</span></label>
+          <label><input type="checkbox" value="distant"><span>Olhar parado ou distante</span></label>
+          <label><input type="checkbox" value="lostInterest"><span>Perdendo o interesse nas brincadeiras</span></label>
+          <label><input type="checkbox" value="wantsLap"><span>Procurando colo</span></label>
+          <label><input type="checkbox" value="headDown"><span>Encostando a cabeça</span></label>
+          <label><input type="checkbox" value="irritable"><span>Irritabilidade</span></label>
+          <label><input type="checkbox" value="slow"><span>Movimentos mais lentos</span></label>
+          <label><input type="checkbox" value="agitated"><span>Agitação diferente do habitual</span></label>
+          <label><input type="checkbox" value="redEyes"><span>Vermelhidão ao redor dos olhos</span></label>
         </div>
         <label>Outro sinal<input id="sleepSignalOther" type="text" maxlength="100" autocomplete="off"></label>
         <label>O que vai fazer?
@@ -941,6 +941,6 @@
     <script src="food-catalog.js?v=20261127.v1" defer></script>
     <script src="meal-schedule.js?v=20261207.v1" defer></script>
     <script src="adaptive-sleep.js?v=20261207.v4" defer></script>
-    <script src="app.js?v=20261207.v4" defer></script>
+    <script src="app.js?v=20261207.v5" defer></script>
   </body>
 </html>
