@@ -11,6 +11,8 @@ const PUMPING_PLAN_SHEET_NAME = 'PlanoOrdenha';
 const DIAPERS_SHEET_NAME = 'Fraldas';
 const TUMMY_TIMES_SHEET_NAME = 'TummyTime';
 const SLEEP_DIARY_SHEET_NAME = 'DiarioSono';
+const SLEEP_SIGNALS_SHEET_NAME = 'SinaisSono';
+const SLEEP_SIGNALS_HEADERS = ['Recebido em', 'ID', 'Bebê', 'Horário', 'Sinais (JSON)', 'Outro sinal', 'Resposta'];
 const ACTIVE_SESSION_SHEET_NAME = 'Ativo';
 const SHARED_TOKEN = 'sonecas';
 const SCRIPT_VERSION = 'weekly-meal-menu-20261021-v4';
@@ -182,6 +184,10 @@ function doGet(e) {
     return jsonResponse(listSleepDiaryRows(getSleepDiarySheet()));
   }
 
+  if (e && e.parameter && e.parameter.action === 'listSleepSignals') {
+    return jsonResponse(listSleepSignalRows(getSleepSignalSheet()));
+  }
+
   if (e && e.parameter && e.parameter.action === 'getActiveSession') {
     return jsonResponse(getActiveSession(getActiveSessionSheet()));
   }
@@ -312,6 +318,10 @@ function doPost(e) {
 
     if (payload.action === 'bulkUpsertSleepDiary') {
       return jsonResponse(upsertSleepDiaryRows(getSleepDiarySheet(), payload.records || []));
+    }
+
+    if (payload.action === 'bulkAppendSleepSignals') {
+      return jsonResponse(appendMissingSleepSignalRows(getSleepSignalSheet(), payload.records || []));
     }
 
     if (payload.action === 'setActiveSession') {
@@ -669,6 +679,52 @@ function getSleepDiarySheet() {
   }
 
   return sheet;
+}
+
+function getSleepSignalSheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(SLEEP_SIGNALS_SHEET_NAME);
+  if (!sheet) sheet = spreadsheet.insertSheet(SLEEP_SIGNALS_SHEET_NAME);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(SLEEP_SIGNALS_HEADERS);
+    sheet.setFrozenRows(1);
+  } else {
+    ensureSpecificHeaders(sheet, SLEEP_SIGNALS_HEADERS);
+  }
+  return sheet;
+}
+
+function listSleepSignalRows(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, records: [] };
+  const records = sheet.getRange(2, 1, lastRow - 1, SLEEP_SIGNALS_HEADERS.length).getValues()
+    .filter((row) => row[1])
+    .map((row) => {
+      let signals = [];
+      try { signals = JSON.parse(row[4] || '[]'); } catch (_) { signals = []; }
+      return { id: String(row[1]), babyName: String(row[2] || ''), at: toIsoString(row[3]),
+        signals: Array.isArray(signals) ? signals : [], other: String(row[5] || ''), response: String(row[6] || '') };
+    });
+  return { ok: true, records: records };
+}
+
+function appendMissingSleepSignalRows(sheet, records) {
+  const existingIds = getExistingIds(sheet);
+  const inserted = [];
+  const skipped = [];
+  const rows = [];
+  records.forEach((record) => {
+    const id = String(record.id || '');
+    if (!id || existingIds.has(id)) { skipped.push(id); return; }
+    const at = new Date(record.at);
+    if (isNaN(at.getTime())) { skipped.push(id); return; }
+    existingIds.add(id);
+    inserted.push(id);
+    rows.push([new Date(), id, String(record.babyName || ''), at,
+      JSON.stringify(Array.isArray(record.signals) ? record.signals : []), String(record.other || ''), String(record.response || '')]);
+  });
+  if (rows.length) sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, SLEEP_SIGNALS_HEADERS.length).setValues(rows);
+  return { ok: true, inserted: inserted, skipped: skipped };
 }
 
 function getActiveSessionSheet() {

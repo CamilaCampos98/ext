@@ -1,4 +1,4 @@
-const CACHE_NAME = "soneca-pwa-20261207-v3";
+const CACHE_NAME = "soneca-pwa-20261207-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,7 +11,7 @@ const ASSETS = [
   "./vendor/fontawesome/webfonts/fa-brands-400.ttf",
   "./vendor/fontawesome/webfonts/fa-v4compatibility.woff2",
   "./vendor/fontawesome/webfonts/fa-v4compatibility.ttf",
-  "./styles.css?v=20261207.v3",
+  "./styles.css?v=20261207.v4",
   "./sleep-calculations.js?v=20260922.7",
   "./baby-age.js?v=20260928.5",
   "./pumping-calculations.js?v=20260928.3",
@@ -19,7 +19,8 @@ const ASSETS = [
   "./meal-menu.js?v=20261207.v3",
   "./food-catalog.js?v=20261127.v1",
   "./meal-schedule.js?v=20261207.v1",
-  "./app.js?v=20261207.v3",
+  "./adaptive-sleep.js?v=20261207.v4",
+  "./app.js?v=20261207.v4",
   "./manifest.webmanifest",
   "./icon.svg"
 ];

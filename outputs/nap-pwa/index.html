@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261207.v3">
+    <link rel="stylesheet" href="styles.css?v=20261207.v4">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -38,6 +38,8 @@
           <div class="home-assistant-card">
             <span>Assistente</span>
             <p id="assistantInsight">Registre as sonecas para receber uma sugestão da rotina.</p>
+            <div class="adaptive-sleep-summary" id="adaptiveSleepSummary" aria-live="polite"></div>
+            <button class="sleep-signals-open" id="openSleepSignals" type="button">😴 Estou percebendo sinais de sono</button>
             <footer class="app-version-footer" aria-label="Informações da versão">
               <span class="app-version-badge" id="appVersion">20261012.v1</span>
             </footer>
@@ -183,6 +185,16 @@
               <input id="plannedNapCount" type="number" min="1" max="8" step="1" value="5">
             </label>
           </div>
+          <details class="sleep-notice-settings">
+            <summary>Avisos antecipados de observação</summary>
+            <p class="fineprint">Antecedência inicial em minutos; o histórico da Lívia pode ajustar a previsão. Não é um horário obrigatório para dormir.</p>
+            <div class="form-grid">
+              <label>Microcochilo<input id="sleepLeadMicro" type="number" min="10" max="90" step="5" value="60"></label>
+              <label>Soneca até 45 min<input id="sleepLeadShort" type="number" min="10" max="90" step="5" value="45"></label>
+              <label>Soneca 46–60 min<input id="sleepLeadIntermediate" type="number" min="10" max="90" step="5" value="25"></label>
+              <label>Soneca acima de 60 min<input id="sleepLeadLong" type="number" min="10" max="90" step="5" value="15"></label>
+            </div>
+          </details>
           <div class="feeding-profile">
             <p class="label">Amamentação</p>
             <div class="checkbox-grid">
@@ -731,6 +743,38 @@
       </div>
     </div>
 
+    <div class="sheet" id="sleepSignalsSheet" aria-hidden="true">
+      <div class="sheet-card nap-start-card">
+        <button class="icon-button close" id="closeSleepSignals" type="button" aria-label="Fechar">x</button>
+        <p class="label">Observação da Lívia</p>
+        <h2>Sinais de sono</h2>
+        <p class="fineprint">Registre quando notar, mesmo antes da janela. Vermelhidão isolada não confirma sono.</p>
+        <div class="sleep-signals-options" id="sleepSignalsOptions">
+          <label><input type="checkbox" value="rubEyes"> Esfregando os olhos</label>
+          <label><input type="checkbox" value="yawn"> Bocejando</label>
+          <label><input type="checkbox" value="distant"> Olhar parado ou distante</label>
+          <label><input type="checkbox" value="lostInterest"> Perdendo o interesse nas brincadeiras</label>
+          <label><input type="checkbox" value="wantsLap"> Procurando colo</label>
+          <label><input type="checkbox" value="headDown"> Encostando a cabeça</label>
+          <label><input type="checkbox" value="irritable"> Irritabilidade</label>
+          <label><input type="checkbox" value="slow"> Movimentos mais lentos</label>
+          <label><input type="checkbox" value="agitated"> Agitação diferente do habitual</label>
+          <label><input type="checkbox" value="redEyes"> Vermelhidão ao redor dos olhos</label>
+        </div>
+        <label>Outro sinal<input id="sleepSignalOther" type="text" maxlength="100" autocomplete="off"></label>
+        <label>O que vai fazer?
+          <select id="sleepSignalResponse">
+            <option value="">Só registrar</option>
+            <option value="trySleep">Vou tentar ninar</option>
+            <option value="playing">Continua brincando normalmente</option>
+            <option value="resisting">Está resistindo ao sono</option>
+            <option value="remind15">Lembrar novamente em 15 minutos</option>
+          </select>
+        </label>
+        <button class="primary full-width" id="saveSleepSignals" type="button">Registrar sinais</button>
+      </div>
+    </div>
+
     <div class="sheet" id="mealSheet" aria-hidden="true">
       <div class="sheet-card nap-start-card" id="mealFormCard">
         <button class="icon-button close" id="closeMeal" type="button" aria-label="Fechar">x</button>
@@ -896,6 +940,7 @@
     <script src="meal-menu.js?v=20261207.v3" defer></script>
     <script src="food-catalog.js?v=20261127.v1" defer></script>
     <script src="meal-schedule.js?v=20261207.v1" defer></script>
-    <script src="app.js?v=20261207.v3" defer></script>
+    <script src="adaptive-sleep.js?v=20261207.v4" defer></script>
+    <script src="app.js?v=20261207.v4" defer></script>
   </body>
 </html>

@@ -1,7 +1,8 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261207.v3";
+const APP_VERSION = "20261207.v4";
 const SleepCalculations = window.SonecaSleepCalculations;
+const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
 const MealMenu = window.SonecaMealMenu;
 const FoodCatalog = window.SonecaFoodCatalog;
@@ -13,7 +14,8 @@ const PUSH_SUBSCRIBE_ENDPOINT = "/api/push/subscribe";
 const PUSH_SCHEDULE_ENDPOINT = "/api/push/schedule";
 const ACTIVE_NAP_NOTICE_KEY = "soneca-active-nap-notices-v1";
 const ACTIVE_NIGHT_NOTICE_KEY = "soneca-active-night-notices-v1";
-const SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwtYZP90SL4w7eSLSaRCQFe4-vT3DKUDoBp8Hjm8HPI4hqyyWDX_1FAj2OK3-rYNrgdlw/exec";
+const ADAPTIVE_NOTICE_KEY = "soneca-adaptive-notices-v1";
+const SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyJibJjIEnxb5daOY5sHpQe9855y44Www7xQa4lHM95h6VY5vQh4OpSpzg7Lg4ehrp6Rw/exec";
 const SHEETS_SHARED_TOKEN = "sonecas";
 const DEFAULT_DAY_START = "07:00";
 const CYCLE_START_GRACE_MINUTES = 5;
@@ -155,6 +157,8 @@ const defaultState = {
   diapers: [],
   tummyTimes: [],
   sleepDiary: {},
+  sleepSignals: [],
+  sleepNoticeLead: { ...AdaptiveSleep.DEFAULT_LEAD },
   feedingOptions: {
     breast: true,
     bottle: true,
@@ -266,6 +270,10 @@ const els = {
   lastWake: document.querySelector("#lastWake"),
   bedtime: document.querySelector("#bedtime"),
   plannedNapCount: document.querySelector("#plannedNapCount"),
+  sleepLeadMicro: document.querySelector("#sleepLeadMicro"),
+  sleepLeadShort: document.querySelector("#sleepLeadShort"),
+  sleepLeadIntermediate: document.querySelector("#sleepLeadIntermediate"),
+  sleepLeadLong: document.querySelector("#sleepLeadLong"),
   feedBreastEnabled: document.querySelector("#feedBreastEnabled"),
   feedBottleEnabled: document.querySelector("#feedBottleEnabled"),
   feedFormulaEnabled: document.querySelector("#feedFormulaEnabled"),
@@ -284,6 +292,13 @@ const els = {
   daySleepGoal: document.querySelector("#daySleepGoal"),
   nightSleepGoal: document.querySelector("#nightSleepGoal"),
   assistantInsight: document.querySelector("#assistantInsight"),
+  adaptiveSleepSummary: document.querySelector("#adaptiveSleepSummary"),
+  openSleepSignals: document.querySelector("#openSleepSignals"),
+  sleepSignalsSheet: document.querySelector("#sleepSignalsSheet"),
+  closeSleepSignals: document.querySelector("#closeSleepSignals"),
+  saveSleepSignals: document.querySelector("#saveSleepSignals"),
+  sleepSignalOther: document.querySelector("#sleepSignalOther"),
+  sleepSignalResponse: document.querySelector("#sleepSignalResponse"),
   toggleAssistantDetails: document.querySelector("#toggleAssistantDetails"),
   assistantDetails: document.querySelector("#assistantDetails"),
   notificationHelpText: document.querySelector("#notificationHelpText"),
@@ -523,6 +538,7 @@ let selectedPumpingSide = "left";
 let diaperSheetSupport = null;
 let tummyTimeSheetSupport = null;
 let sleepDiarySheetSupport = null;
+let sleepSignalsSheetSupport = null;
 let selectedDiaperType = "pee";
 let activeSessionSheetSupport = null;
 let activeSessionPollInFlight = false;
@@ -693,6 +709,10 @@ function hydrateForm() {
   els.lastWake.value = state.lastWake || minutesToTime(nowMinutes());
   els.bedtime.value = state.bedtime;
   els.plannedNapCount.value = String(state.plannedNapCount || defaultState.plannedNapCount);
+  els.sleepLeadMicro.value = state.sleepNoticeLead.micro;
+  els.sleepLeadShort.value = state.sleepNoticeLead.short;
+  els.sleepLeadIntermediate.value = state.sleepNoticeLead.intermediate;
+  els.sleepLeadLong.value = state.sleepNoticeLead.long;
   hydrateFeedingOptions();
   renderMealRules();
   renderWeeklyIngredients();
@@ -732,6 +752,9 @@ function bindEvents() {
   els.closeSyncCenter?.addEventListener("click", () => toggleSyncCenter(false));
   els.syncNowButton?.addEventListener("click", syncSheetDataManually);
   els.toggleAssistantDetails?.addEventListener("click", toggleAssistantCalculationDetails);
+  els.openSleepSignals?.addEventListener("click", () => setSheetOpen(els.sleepSignalsSheet, true));
+  els.closeSleepSignals?.addEventListener("click", () => setSheetOpen(els.sleepSignalsSheet, false));
+  els.saveSleepSignals?.addEventListener("click", saveSleepSignals);
   els.undoLastAction?.addEventListener("click", undoLastDeletedRecord);
   ["input", "change"].forEach((eventName) => {
     els.babyName.addEventListener(eventName, updateProfile);
@@ -744,6 +767,8 @@ function bindEvents() {
   [els.feedBreastEnabled, els.feedBottleEnabled, els.feedFormulaEnabled].forEach((input) => {
     input.addEventListener("change", updateFeedingOptions);
   });
+  [els.sleepLeadMicro, els.sleepLeadShort, els.sleepLeadIntermediate, els.sleepLeadLong]
+    .forEach((input) => input.addEventListener("change", updateSleepNoticeLead));
 
   els.openStartSheet.addEventListener("click", () => toggleStartSheet(true));
   els.closeStartSheet.addEventListener("click", () => toggleStartSheet(false));
@@ -1088,6 +1113,23 @@ function updateProfile() {
   saveState();
   scheduleUpcomingNotifications();
   render();
+}
+
+function updateSleepNoticeLead() {
+  const number = (input, fallback) => clamp(Math.round(Number(input.value) || fallback), 10, 90);
+  state.sleepNoticeLead = {
+    micro: number(els.sleepLeadMicro, 60),
+    veryShort: number(els.sleepLeadShort, 45),
+    short: number(els.sleepLeadShort, 45),
+    intermediate: number(els.sleepLeadIntermediate, 25),
+    long: number(els.sleepLeadLong, 15),
+    prolonged: number(els.sleepLeadLong, 15)
+  };
+  [els.sleepLeadMicro, els.sleepLeadShort, els.sleepLeadIntermediate, els.sleepLeadLong]
+    .forEach((input, index) => { input.value = [state.sleepNoticeLead.micro, state.sleepNoticeLead.short, state.sleepNoticeLead.intermediate, state.sleepNoticeLead.long][index]; });
+  saveState();
+  render();
+  scheduleCurrentNotifications();
 }
 
 function applyDayStartOverride(dayStart, previousCycleStart = currentCycleStartDate()) {
@@ -1658,6 +1700,7 @@ function saveManualNap() {
   }
 
   toggleManualNapSheet(false);
+  scheduleCurrentNotifications();
   render();
 }
 
@@ -1713,6 +1756,7 @@ async function resumeClosedNightSleep() {
   }
   scheduleActiveSessionWriteRetry();
   setHint("Sono noturno reaberto. O intervalo acordada até voltar a dormir será descontado.");
+  if (typeof scheduleActiveNightNotifications === "function") scheduleActiveNightNotifications();
   render();
 }
 
@@ -2541,7 +2585,7 @@ function calculatePrediction() {
   const end = lastWakeMinutes + maxWindow;
   const pressure = targetWindow > 0 ? clamp(Math.round(((nowMinutes() - lastWakeMinutes) / targetWindow) * 100), 0, 130) : 0;
 
-  return {
+  const prediction = {
     profile,
     minWindow,
     targetWindow,
@@ -2556,6 +2600,19 @@ function calculatePrediction() {
     adjustment,
     adjustmentReasons
   };
+  if (typeof AdaptiveSleep !== "undefined" && AdaptiveSleep) {
+    prediction.adaptive = AdaptiveSleep.assess({
+      now: new Date(), base: prediction, naps: state.naps, nights: state.nights,
+      diary: state.sleepDiary, signals: state.sleepSignals, feedings: state.feedings,
+      meals: state.meals, nextIndex: today.length + 1, leadSettings: state.sleepNoticeLead
+    });
+    if (prediction.adaptive.confidence !== "baixa") {
+      prediction.start = prediction.adaptive.windowStart;
+      prediction.end = prediction.adaptive.windowEnd;
+      prediction.target = clamp(prediction.target, prediction.start, prediction.end);
+    }
+  }
+  return prediction;
 }
 
 function pumpingPlanResult() {
@@ -3448,6 +3505,7 @@ async function saveNapDetailEdits(napKey) {
     .sort((a, b) => new Date(b.end) - new Date(a.end));
   applyLastWakeFromLatestNap();
   saveState();
+  if (typeof scheduleCurrentNotifications === "function") scheduleCurrentNotifications();
   render();
   showNapDetailCard(updatedNap, napIndexForStart(startedAt));
   setHint("Soneca corrigida. Atualizando Google Sheets...");
@@ -4185,6 +4243,7 @@ function renderInsights(prediction) {
 function renderAssistantInsight(message, prediction) {
   if (!els.assistantInsight) return;
   const insight = assistantInsightParts(message, prediction);
+  renderAdaptiveSleepSummary(prediction);
   let pumpingLine = "";
   if (pumpingPlanIsActive() && window.PumpingCalculations) {
     const availability = PumpingCalculations.recommendationAvailability(state.feedings, state.pumpings, new Date());
@@ -4198,6 +4257,57 @@ function renderAssistantInsight(message, prediction) {
     ${insight.attention ? `<span class="assistant-line attention"><b>Atenção</b>${escapeHtml(insight.attention)}</span>` : ""}
     ${pumpingLine ? `<span class="assistant-line"><b>Estoque</b>${escapeHtml(pumpingLine)}</span>` : ""}
   `;
+}
+
+function renderAdaptiveSleepSummary(prediction) {
+  if (!els.adaptiveSleepSummary) return;
+  if (state.activeNapStart || state.activeNightStart || !prediction?.adaptive) {
+    els.adaptiveSleepSummary.hidden = true;
+    return;
+  }
+  els.adaptiveSleepSummary.hidden = false;
+  const adaptive = prediction.adaptive;
+  const stageLabels = {
+    before: "Ainda antes do aviso de observação",
+    possible: "🟡 Possível sono: observe os sinais",
+    probable: "🟢 Janela provável de sono",
+    prolonged: "🟠 Vigília acima do habitual: ofereça descanso se ela quiser"
+  };
+  const comparison = Number.isFinite(adaptive.medianWake)
+    ? `Mediana individual: ${formatDuration(adaptive.medianWake)} (${adaptive.samples7}/${adaptive.samples14}/${adaptive.samples30} registros em 7/14/30 dias; ${adaptive.sampleKind}).`
+    : "Ainda há poucos registros comparáveis; a previsão tem confiança baixa.";
+  const lastNap = adaptive.lastNapMinutes === null ? "Sem soneca anterior hoje" : `Última soneca: ${formatDuration(adaptive.lastNapMinutes)}`;
+  const night = adaptive.nightMinutes === null ? "Noite sem registro completo" : `Noite efetiva: ${formatDuration(adaptive.nightMinutes)}`;
+  els.adaptiveSleepSummary.innerHTML = `
+    <strong>Acordada há ${escapeHtml(formatDuration(adaptive.awakeNow))}</strong>
+    <span>${escapeHtml(adaptive.stage === "prolonged" && adaptive.confidence === "baixa" ? "🟠 Vigília além da janela de referência: observe os sinais" : stageLabels[adaptive.stage])}</span>
+    ${adaptive.recentSignal ? "<span>💜 Sinais registrados: você pode reduzir estímulos e oferecer colo, mesmo antes da janela.</span>" : ""}
+    <span>Observar a partir de ${escapeHtml(minutesToTime(adaptive.observeStart))} · janela ${escapeHtml(minutesToTime(prediction.start))}–${escapeHtml(minutesToTime(prediction.end))}</span>
+    <small>${escapeHtml(lastNap)} · ${escapeHtml(night)} · 24h: ${escapeHtml(formatDuration(adaptive.sleep24))} · 48h: ${escapeHtml(formatDuration(adaptive.sleep48))}</small>
+    <small>Confiança ${escapeHtml(adaptive.confidence)}. ${escapeHtml(comparison)} ${adaptive.incompleteRecent ? "Há registros recentes incompletos; confira os horários. " : ""}${adaptive.lastNapMinutes <= 45 ? "Soneca curta: a observação começa antes da janela, sem impor um horário para dormir." : "Use a janela como referência flexível."}</small>
+  `;
+}
+
+function saveSleepSignals() {
+  const signals = [...document.querySelectorAll("#sleepSignalsOptions input:checked")].map((input) => input.value);
+  const other = els.sleepSignalOther?.value?.trim() || "";
+  if (!signals.length && !other) {
+    setHint("Selecione pelo menos um sinal ou descreva outro.");
+    return;
+  }
+  const response = els.sleepSignalResponse?.value || "";
+  const record = { id: `signal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date().toISOString(),
+    babyName: babyDisplayName(), signals, other, response, synced: false };
+  state.sleepSignals.unshift(record);
+  state.sleepSignals = state.sleepSignals.slice(0, 500);
+  saveState();
+  setSheetOpen(els.sleepSignalsSheet, false);
+  document.querySelectorAll("#sleepSignalsOptions input:checked").forEach((input) => { input.checked = false; });
+  if (els.sleepSignalOther) els.sleepSignalOther.value = "";
+  if (els.sleepSignalResponse) els.sleepSignalResponse.value = "";
+  render();
+  scheduleCurrentNotifications();
+  syncPendingSleepSignalsToSheet();
 }
 
 function assistantInsightParts(message, prediction) {
@@ -6038,14 +6148,16 @@ function clearLocalActiveSession(message = "") {
 }
 
 async function loadFromSheet() {
-  const [sleepLoad, feedingLoad, mealLoad, diaryLoad, diaperLoad, tummyLoad, pumpingLoad] = await Promise.allSettled([
+  const sleepBefore = JSON.stringify([state.naps, state.nights, state.sleepDiary, state.sleepSignals]);
+  const [sleepLoad, feedingLoad, mealLoad, diaryLoad, diaperLoad, tummyLoad, pumpingLoad, signalLoad] = await Promise.allSettled([
     loadNapsFromSheet({ deferRender: true }),
     loadFeedingsFromSheet({ deferRender: true }),
     loadMealsFromSheet({ deferRender: true }),
     loadSleepDiaryFromSheet({ deferRender: true }),
     loadDiapersFromSheet({ deferRender: true }),
     loadTummyTimesFromSheet({ deferRender: true }),
-    loadPumpingsFromSheet({ deferRender: true })
+    loadPumpingsFromSheet({ deferRender: true }),
+    loadSleepSignalsFromSheet({ deferRender: true })
   ]);
   await Promise.all([loadWeeklyIngredientsFromSheet(), loadMealRulesFromSheet()]);
 
@@ -6056,15 +6168,19 @@ async function loadFromSheet() {
   const loadedDiapers = diaperLoad.status === "fulfilled" ? diaperLoad.value : null;
   const loadedTummyTimes = tummyLoad.status === "fulfilled" ? tummyLoad.value : null;
   const loadedPumpings = pumpingLoad.status === "fulfilled" ? pumpingLoad.value : null;
-  const loadedCount = (loadedSleep?.count || 0) + (loadedFeedings?.count || 0) + (loadedMeals?.count || 0) + (loadedDiary?.count || 0) + (loadedDiapers?.count || 0) + (loadedTummyTimes?.count || 0) + (loadedPumpings?.count || 0);
-  const errors = [loadedSleep, loadedFeedings, loadedMeals, loadedDiary, loadedDiapers, loadedTummyTimes, loadedPumpings]
+  const loadedSignals = signalLoad.status === "fulfilled" ? signalLoad.value : null;
+  const loadedCount = (loadedSleep?.count || 0) + (loadedFeedings?.count || 0) + (loadedMeals?.count || 0) + (loadedDiary?.count || 0) + (loadedDiapers?.count || 0) + (loadedTummyTimes?.count || 0) + (loadedPumpings?.count || 0) + (loadedSignals?.count || 0);
+  const errors = [loadedSleep, loadedFeedings, loadedMeals, loadedDiary, loadedDiapers, loadedTummyTimes, loadedPumpings, loadedSignals]
     .filter((result) => result && result.error)
     .map((result) => result.error);
 
-  if (loadedCount || loadedSleep?.changed || loadedFeedings?.changed || loadedMeals?.changed || loadedDiary?.changed || loadedDiapers?.changed || loadedTummyTimes?.changed || loadedPumpings?.changed) {
+  if (loadedCount || loadedSleep?.changed || loadedFeedings?.changed || loadedMeals?.changed || loadedDiary?.changed || loadedDiapers?.changed || loadedTummyTimes?.changed || loadedPumpings?.changed || loadedSignals?.changed) {
     clearLocalActiveSessionIfCompleted();
     saveState();
     render();
+    if (sleepBefore !== JSON.stringify([state.naps, state.nights, state.sleepDiary, state.sleepSignals])) {
+      scheduleCurrentNotifications();
+    }
   }
 
   if (errors.length) {
@@ -6167,6 +6283,7 @@ function syncPendingAfterInitialLoad() {
     syncPendingFeedingsToSheet(),
     syncPendingMealsToSheet(),
     syncPendingSleepDiaryToSheet(),
+    syncPendingSleepSignalsToSheet(),
     syncPendingDiapersToSheet(),
     syncPendingTummyTimesToSheet(),
     syncPendingPumpingsToSheet(),
@@ -6493,6 +6610,59 @@ async function loadSleepDiaryFromSheet(options = {}) {
     const message = `Nao consegui carregar o diario do sono do Google Sheets: ${error.message}`;
     if (!deferRender) setHint(message);
     return { count: 0, changed: false, error: message };
+  }
+}
+
+async function loadSleepSignalsFromSheet(options = {}) {
+  if (!SHEETS_WEB_APP_URL) return { count: 0, changed: false };
+  try {
+    const result = await fetchSheetJson(`${SHEETS_WEB_APP_URL}?action=listSleepSignals&token=${encodeURIComponent(SHEETS_SHARED_TOKEN)}`);
+    if (!result.ok || !Array.isArray(result.records)) {
+      sleepSignalsSheetSupport = false;
+      return { count: 0, changed: false };
+    }
+    sleepSignalsSheetSupport = true;
+    const previous = state.sleepSignals.length;
+    const byId = new Map(state.sleepSignals.map((record) => [record.id, record]));
+    result.records.forEach((record) => {
+      const at = new Date(record.at || "");
+      if (!record.id || Number.isNaN(at.getTime())) return;
+      byId.set(String(record.id), { ...record, at: at.toISOString(), signals: Array.isArray(record.signals) ? record.signals : [], synced: true });
+    });
+    state.sleepSignals = [...byId.values()].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 500);
+    if (!options.deferRender) { saveState(); render(); }
+    return { count: result.records.length, changed: state.sleepSignals.length !== previous };
+  } catch {
+    sleepSignalsSheetSupport = false;
+    return { count: 0, changed: false };
+  }
+}
+
+async function syncPendingSleepSignalsToSheet() {
+  const records = state.sleepSignals.filter((record) => !record.synced);
+  if (!SHEETS_WEB_APP_URL || !records.length) return;
+  if (sleepSignalsSheetSupport !== true) {
+    try {
+      const support = await fetchSheetJson(`${SHEETS_WEB_APP_URL}?action=listSleepSignals&token=${encodeURIComponent(SHEETS_SHARED_TOKEN)}`);
+      sleepSignalsSheetSupport = Boolean(support.ok && Array.isArray(support.records));
+    } catch { sleepSignalsSheetSupport = false; }
+    if (!sleepSignalsSheetSupport) {
+      setHint("Sinais salvos no aparelho. Publique a nova versão do Apps Script para sincronizar a aba SinaisSono.");
+      return;
+    }
+  }
+  try {
+    const response = await fetch(SHEETS_WEB_APP_URL, {
+      method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ token: SHEETS_SHARED_TOKEN, action: "bulkAppendSleepSignals", records })
+    });
+    const result = await response.json();
+    if (!result.ok) throw new Error(result.error || "Falha ao sincronizar sinais.");
+    const saved = new Set([...(result.inserted || []), ...(result.skipped || [])].map(String));
+    state.sleepSignals = state.sleepSignals.map((record) => saved.has(record.id) ? { ...record, synced: true } : record);
+    saveState();
+  } catch (error) {
+    setHint(`Sinais salvos neste aparelho, mas ainda não sincronizados: ${error.message}`);
   }
 }
 
@@ -7710,10 +7880,12 @@ function scheduleUpcomingNotifications() {
   const pumpingReminder = nextPumpingReminder(new Date());
   const reminders = [
     {
-      at: prediction.start - 15,
-      title: "Janela chegando",
-      body: `Próxima soneca provável entre ${minutesToTime(prediction.start)} e ${minutesToTime(prediction.end)}.`,
-      tag: "soneca-janela-chegando",
+      at: prediction.adaptive.observeStart,
+      title: "😴 Possível sono: observe os sinais",
+      body: prediction.adaptive.nightDeficit >= 75
+        ? `A noite foi mais curta que o habitual. A Lívia pode precisar descansar antes da janela ${minutesToTime(prediction.start)}–${minutesToTime(prediction.end)}.`
+        : `Última soneca: ${prediction.adaptive.lastNapMinutes === null ? "sem registro" : formatDuration(prediction.adaptive.lastNapMinutes)}. Observe os sinais antes da janela ${minutesToTime(prediction.start)}–${minutesToTime(prediction.end)}.`,
+      tag: "soneca-possivel-sono",
       catchUpUntil: prediction.start
     },
     {
@@ -7721,12 +7893,6 @@ function scheduleUpcomingNotifications() {
       title: "Janela de soneca aberta",
       body: `A janela começou. Alvo provável perto de ${minutesToTime(prediction.target)}.`,
       tag: "soneca-janela-aberta"
-    },
-    {
-      at: prediction.target,
-      title: "Hora provável da soneca",
-      body: "A pressão de sono está perto do alvo calculado.",
-      tag: "soneca-alvo"
     },
     {
       at: night.start - 30,
@@ -7742,13 +7908,19 @@ function scheduleUpcomingNotifications() {
       tag: "soneca-noite"
     }
   ];
+  const lastSignal = state.sleepSignals[0];
+  if (lastSignal?.response === "remind15") {
+    const at = new Date(new Date(lastSignal.at).getTime() + 15 * 60000);
+    if (at > new Date()) reminders.push({ at: at.getHours() * 60 + at.getMinutes(), absoluteAt: at.toISOString(),
+      title: "😴 Observe os sinais novamente", body: "Confira como a Lívia está; ofereça descanso se ela estiver receptiva.", tag: "soneca-sinais-retorno" });
+  }
   reminders.push(...tummyReminders);
   if (pumpingReminder) {
     schedulePumpingReminder(pumpingReminder);
     reminders.push(pumpingReminder);
   }
   if (!hasNapSlot) {
-    reminders.splice(0, 3);
+    reminders.splice(0, 2);
   }
   reminders.filter((reminder) => reminder !== pumpingReminder).forEach((reminder) => {
     applyFriendlyReminderCopy(reminder, prediction, night);
@@ -7974,20 +8146,33 @@ function applyFriendlyReminderCopy(reminder, prediction, night) {
 }
 
 function scheduleReminder(reminder, now = nowMinutes()) {
-  if (reminder.catchUpUntil && isClockMinuteBetween(now, reminder.at, reminder.catchUpUntil)) {
-    if (state.activeNapStart || state.activeNightStart) return;
+  const noticeId = `${new Date().toDateString()}|${predictionNoticeCycle()}|${reminder.tag}`;
+  let sent = {};
+  try { sent = JSON.parse(localStorage.getItem(ADAPTIVE_NOTICE_KEY) || "{}") || {}; } catch { sent = {}; }
+  const sendOnce = () => {
+    if (state.activeNapStart || state.activeNightStart || sent[noticeId]) return;
+    sent[noticeId] = Date.now();
+    localStorage.setItem(ADAPTIVE_NOTICE_KEY, JSON.stringify(Object.fromEntries(Object.entries(sent).filter(([, time]) => Date.now() - time < 3 * 86400000))));
     notify(reminder.title, reminder.body, reminder.tag);
+  };
+  if (reminder.catchUpUntil && isClockMinuteBetween(now, reminder.at, reminder.catchUpUntil)) {
+    sendOnce();
     return;
   }
 
-  const delayMinutes = minutesUntilPlannedTime(reminder.at, now);
+  const delayMinutes = reminder.absoluteAt
+    ? (new Date(reminder.absoluteAt).getTime() - Date.now()) / 60000
+    : minutesUntilPlannedTime(reminder.at, now);
   if (!Number.isFinite(delayMinutes)) return;
 
   if (delayMinutes <= 0 || delayMinutes > 18 * 60) return;
   notificationTimers.push(setTimeout(() => {
-    if (state.activeNapStart || state.activeNightStart) return;
-    notify(reminder.title, reminder.body, reminder.tag);
+    sendOnce();
   }, delayMinutes * 60000));
+}
+
+function predictionNoticeCycle() {
+  return state.naps[0]?.id || state.nights[0]?.id || state.dayStart;
 }
 
 function nextUpcomingReminder(reminders, now = nowMinutes()) {
@@ -9381,6 +9566,11 @@ function loadState() {
       ? { ...MealMenu.normalizeRules(loaded.mealRules), updatedAt: loaded.mealRules.updatedAt || "", synced: Boolean(loaded.mealRules.synced) }
       : null;
     loaded.sleepDiary = normalizeSleepDiary(loaded.sleepDiary);
+    loaded.sleepSignals = (Array.isArray(loaded.sleepSignals) ? loaded.sleepSignals : [])
+      .filter((record) => record?.id && !Number.isNaN(new Date(record.at).getTime()))
+      .map((record) => ({ ...record, signals: Array.isArray(record.signals) ? record.signals : [], synced: Boolean(record.synced) }))
+      .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 500);
+    loaded.sleepNoticeLead = { ...AdaptiveSleep.DEFAULT_LEAD, ...(loaded.sleepNoticeLead || {}) };
     loaded.activeNightAwakenings = normalizeAwakenings(loaded.activeNightAwakenings || []);
     loaded.babyBirthDate = normalizeDateInputValue(loaded.babyBirthDate);
     loaded.babyAge = Number.isFinite(Number(loaded.babyAge)) ? clamp(Number(loaded.babyAge), 0, 36) : defaultState.babyAge;
@@ -9601,7 +9791,7 @@ function markSyncError(message) {
 }
 
 function pendingSyncCount() {
-  const recordCount = [state.naps, state.nights, state.feedings, state.meals, state.pumpings, state.pumpingUses, state.pumpingMerges, state.pumpingDiscards, state.diapers, state.tummyTimes]
+  const recordCount = [state.naps, state.nights, state.feedings, state.meals, state.pumpings, state.pumpingUses, state.pumpingMerges, state.pumpingDiscards, state.diapers, state.tummyTimes, state.sleepSignals]
     .reduce((total, records) => total + (records || []).filter((record) => record?.synced !== true).length, 0);
   const diaryCount = Object.values(state.sleepDiary || {}).filter((entry) => entry?.synced === false).length;
   return recordCount + diaryCount;
@@ -9728,6 +9918,7 @@ function sharedRecordSnapshot() {
   (state.pumpingDiscards || []).forEach((record) => add("pumpingDiscard", record.id, "Leite vencido descartado", `${record.amountMl || 0} ml · ${syncSingleTimeDetail(record.at)}`, record.at));
   (state.diapers || []).forEach((record) => add("diaper", record.id || diaperIdentity(record), "Troca de fralda recebida", syncSingleTimeDetail(record.at), record.at));
   (state.tummyTimes || []).forEach((record) => add("tummy", record.id || tummyTimeIdentity(record), "Tummy time recebido", syncSingleTimeDetail(record.at), record.at));
+  (state.sleepSignals || []).forEach((record) => add("sleepSignal", record.id, "Sinal de sono recebido", syncSingleTimeDetail(record.at), record.at));
   Object.entries(state.sleepDiary || {}).forEach(([id, record]) => add("diary", id, "Diário do sono atualizado", "Detalhes da soneca recebidos", record?.updatedAt));
   return records;
 }
@@ -9786,6 +9977,7 @@ function closeAllSheets(exceptSheet = null) {
     els.profileSheet,
     els.historySheet,
     els.diarySheet,
+    els.sleepSignalsSheet,
     els.activitiesSheet,
     els.reportSheet,
     els.moodSheet,
@@ -9820,6 +10012,7 @@ function updateSheetOpenState() {
     els.profileSheet,
     els.historySheet,
     els.diarySheet,
+    els.sleepSignalsSheet,
     els.activitiesSheet,
     els.reportSheet,
     els.moodSheet,
