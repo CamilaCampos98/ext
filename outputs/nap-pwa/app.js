@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261207.v5";
+const APP_VERSION = "20261207.v6";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -4260,6 +4260,9 @@ function renderAssistantInsight(message, prediction) {
 }
 
 function renderAdaptiveSleepSummary(prediction) {
+  if (els.openSleepSignals) {
+    els.openSleepSignals.hidden = Boolean(state.activeNapStart || state.activeNightStart);
+  }
   if (!els.adaptiveSleepSummary) return;
   if (state.activeNapStart || state.activeNightStart || !prediction?.adaptive) {
     els.adaptiveSleepSummary.hidden = true;

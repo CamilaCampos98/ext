@@ -49,6 +49,7 @@
   font-weight: 700;
   text-align: left;
 }
+.sleep-signals-open[hidden] { display: none; }
 .sleep-signals-card { overflow-x: hidden; }
 .sleep-signals-options {
   display: grid;
@@ -3670,7 +3671,7 @@ select {
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding-bottom: 24px;
+    padding-bottom: 32px;
   }
 
   main > .sleep-dashboard,
@@ -3687,7 +3688,7 @@ select {
     width: auto;
     max-width: none;
     min-height: 68px;
-    margin: 16px auto 0;
+    margin: 24px auto 0;
     gap: 4px;
     padding: 8px 10px;
     transform: none;
