@@ -786,32 +786,35 @@ function deleteRowById(sheet, id) {
 }
 
 function appendMissingRows(sheet, records) {
-  const existingIds = getExistingIds(sheet);
-  const rows = [];
-  const inserted = [];
-  const skipped = [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const existingIds = getExistingIds(sheet);
+    const rows = [];
+    const inserted = [];
+    const skipped = [];
 
-  records.forEach((record) => {
-    const id = String(record.id || '');
-    if (!id || existingIds.has(id)) {
-      skipped.push(id);
-      return;
+    records.forEach((record) => {
+      const id = String(record.id || '');
+      if (!id || existingIds.has(id)) {
+        skipped.push(id);
+        return;
+      }
+
+      existingIds.add(id);
+      inserted.push(id);
+      rows.push(toSheetRow(record));
+    });
+
+    if (rows.length) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
+      SpreadsheetApp.flush();
     }
 
-    existingIds.add(id);
-    inserted.push(id);
-    rows.push(toSheetRow(record));
-  });
-
-  if (rows.length) {
-    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
+    return { ok: true, inserted: inserted, skipped: skipped };
+  } finally {
+    lock.releaseLock();
   }
-
-  return {
-    ok: true,
-    inserted: inserted,
-    skipped: skipped
-  };
 }
 
 function upsertNapRows(sheet, records) {
