@@ -1,4 +1,4 @@
-const CACHE_NAME = "soneca-pwa-20261207-v6";
+const CACHE_NAME = "soneca-pwa-20261207-v7";
 const ASSETS = [
   "./",
   "./index.html",
@@ -20,7 +20,7 @@ const ASSETS = [
   "./food-catalog.js?v=20261127.v1",
   "./meal-schedule.js?v=20261207.v1",
   "./adaptive-sleep.js?v=20261207.v4",
-  "./app.js?v=20261207.v6",
+  "./app.js?v=20261207.v7",
   "./manifest.webmanifest",
   "./icon.svg"
 ];

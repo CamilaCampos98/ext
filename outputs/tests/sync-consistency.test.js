@@ -47,5 +47,5 @@ test("planilha registra rotina em vez de janela descartada antes da noite", () =
   context.shouldSuggestNapBeforeNight = () => true;
   assert.equal(nextWindow(prediction, night, [], "nap"), "17:10 - 17:27");
   context.lateRescueNapPlan = () => ({ start: 17 * 60 + 10, end: 17 * 60 + 25 });
-  assert.equal(nextWindow(prediction, night, [], "nap"), "17:10 - 17:25");
+  assert.equal(nextWindow(prediction, night, [], "nap"), "17:10 - 17:27");
 });

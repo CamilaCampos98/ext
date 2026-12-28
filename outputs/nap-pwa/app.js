@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261207.v6";
+const APP_VERSION = "20261207.v7";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -3025,7 +3025,7 @@ function renderPrediction(prediction) {
   const rescueNap = lateRescueNapPlan(prediction, night, today);
   if (rescueNap) {
     if (els.nextWindow) els.nextWindow.textContent = "Soneca curta";
-    if (els.nextHint) els.nextHint.textContent = `${minutesToTime(rescueNap.start)} - ${minutesToTime(rescueNap.end)} · limite a ${formatDuration(rescueNap.duration)} para preservar a noite.`;
+    if (els.nextHint) els.nextHint.textContent = `Janela provável ${minutesToTime(prediction.start)} - ${minutesToTime(prediction.end)} · uma soneca curta de até ${formatDuration(rescueNap.duration)} ainda pode caber antes da noite.`;
     return;
   }
   if (shouldKeepLateNapVisible(prediction, today, night)) {
@@ -3753,8 +3753,8 @@ function renderRingCenter(prediction, today) {
   const rescueNap = lateRescueNapPlan(prediction, night, today);
   if (rescueNap) {
     els.dayCenterLabel.textContent = "soneca curta";
-    els.dayCenterTime.textContent = now < rescueNap.start ? `em ${formatDuration(rescueNap.start - now)}` : "janela aberta";
-    els.dayCenterHint.textContent = `${minutesToTime(rescueNap.start)} - ${minutesToTime(rescueNap.end)}`;
+    els.dayCenterTime.textContent = now < prediction.start ? `em ${formatDuration(prediction.start - now)}` : "janela aberta";
+    els.dayCenterHint.textContent = `${minutesToTime(prediction.start)} - ${minutesToTime(prediction.end)}`;
     return;
   }
   if (shouldKeepLateNapVisible(prediction, today, night)) {
@@ -3835,9 +3835,9 @@ function plannedNapMarkers(prediction, today, night) {
   const rescueNap = lateRescueNapPlan(prediction, night, today);
   if (rescueNap && !state.activeNapStart) {
     return [{
-      start: rescueNap.start,
-      end: rescueNap.end,
-      target: Math.round((rescueNap.start + rescueNap.end) / 2)
+      start: prediction.start,
+      end: prediction.end,
+      target: clamp(prediction.target, prediction.start, prediction.end)
     }];
   }
   if (!state.activeNapStart && !shouldSuggestNapBeforeNight(prediction, today)) return [];
@@ -6949,7 +6949,7 @@ function sheetPayloadForNap(nap) {
 function nextWindowForSheet(prediction, night, today, recordType) {
   if (recordType === "night") return `${minutesToTime(prediction.start)} - ${minutesToTime(prediction.end)}`;
   const rescueNap = lateRescueNapPlan(prediction, night, today);
-  if (rescueNap) return `${minutesToTime(rescueNap.start)} - ${minutesToTime(rescueNap.end)}`;
+  if (rescueNap) return `${minutesToTime(prediction.start)} - ${minutesToTime(prediction.end)}`;
   if (shouldKeepLateNapVisible(prediction, today, night) || shouldSuggestNapBeforeNight(prediction, today)) {
     return `${minutesToTime(prediction.start)} - ${minutesToTime(prediction.end)}`;
   }

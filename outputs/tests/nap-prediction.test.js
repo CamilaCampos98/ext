@@ -101,7 +101,7 @@ test("janela personalizada aprende com as sonecas recentes, não com as mais ant
   assert.ok(context.profile.max >= 170);
 });
 
-function plannedMarkers({ suggested = true, now = 16 * 60, nightStart = 18 * 60 + 5, prediction = { start: 16 * 60 + 30, end: 17 * 60 } } = {}) {
+function plannedMarkers({ suggested = true, now = 16 * 60, nightStart = 18 * 60 + 5, prediction = { start: 16 * 60 + 30, end: 17 * 60 }, rescue = null } = {}) {
   const source = appSource.slice(
     appSource.indexOf("function plannedNapMarkers(prediction, today, night) {"),
     appSource.indexOf("function plannedNapOverlapsCompleted(")
@@ -113,7 +113,8 @@ function plannedMarkers({ suggested = true, now = 16 * 60, nightStart = 18 * 60 
     nightRoutineIsActive: () => false,
     minutesBetweenClock: (start, end) => end - start,
     nowMinutes: () => now,
-    lateRescueNapPlan: () => null,
+    clamp: (value, min, max) => Math.min(max, Math.max(min, value)),
+    lateRescueNapPlan: () => rescue,
     plannedNapCount: () => 5,
     shouldSuggestNapBeforeNight: () => suggested,
     shouldSkipNextNapForNight: () => false
@@ -142,4 +143,37 @@ test("primeira janela no percurso termina no mesmo horário mostrado no centro",
 
   assert.equal(markers[0].start, prediction.start);
   assert.equal(markers[0].end, prediction.end);
+});
+
+test("soneca curta não desloca os horários da janela no círculo conforme o relógio avança", () => {
+  const prediction = { start: 15 * 60 + 7, target: 15 * 60 + 35, end: 16 * 60 + 3 };
+  for (const now of [15 * 60 + 37, 15 * 60 + 42]) {
+    const markers = plannedMarkers({ now, nightStart: 19 * 60, prediction,
+      rescue: { start: now, end: now + 25, duration: 25 } });
+    assert.equal(markers[0].start, prediction.start);
+    assert.equal(markers[0].end, prediction.end);
+    assert.equal(markers[0].target, prediction.target);
+  }
+});
+
+test("centro do círculo mantém o início original quando ainda cabe uma soneca curta", () => {
+  const source = appSource.slice(appSource.indexOf("function renderRingCenter(prediction, today) {"),
+    appSource.indexOf("function latestPastFeeding() {"));
+  const els = { dayCenterLabel: {}, dayCenterTime: {}, dayCenterHint: {} };
+  let now = 15 * 60 + 37;
+  const context = {
+    state: { activeNapStart: null, activeNightStart: null, babyName: "Lívia" }, els,
+    ordinalFeminine: () => "terceira", nowMinutes: () => now,
+    minutesToTime: (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`,
+    calculateNightSuggestion: () => ({ start: 19 * 60 }), nightRoutineIsActive: () => false,
+    lateRescueNapPlan: () => ({ start: now, end: now + 25, duration: 25 })
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  const prediction = { start: 15 * 60 + 7, target: 15 * 60 + 35, end: 16 * 60 + 3 };
+  context.renderRingCenter(prediction, []);
+  assert.equal(els.dayCenterHint.textContent, "15:07 - 16:03");
+  now += 5;
+  context.renderRingCenter(prediction, []);
+  assert.equal(els.dayCenterHint.textContent, "15:07 - 16:03");
 });
