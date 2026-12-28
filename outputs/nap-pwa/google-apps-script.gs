@@ -9,13 +9,17 @@ const PUMPING_MERGES_SHEET_NAME = 'UnificacoesEstoque';
 const PUMPING_DISCARDS_SHEET_NAME = 'DescartesEstoque';
 const PUMPING_PLAN_SHEET_NAME = 'PlanoOrdenha';
 const DIAPERS_SHEET_NAME = 'Fraldas';
+const MEDICATION_PLANS_SHEET_NAME = 'Medicamentos';
+const MEDICATION_DOSES_SHEET_NAME = 'DosesMedicamentos';
+const MEDICATION_PLAN_HEADERS = ['Recebido em', 'ID', 'Nome', 'Quantidade prescrita', 'Observações', 'Agendamento', 'Horário', 'Início', 'Fim', 'Ativo', 'Atualizado em'];
+const MEDICATION_DOSE_HEADERS = ['Recebido em', 'ID', 'ID medicamento', 'Nome', 'Quantidade informada', 'Administrado em'];
 const TUMMY_TIMES_SHEET_NAME = 'TummyTime';
 const SLEEP_DIARY_SHEET_NAME = 'DiarioSono';
 const SLEEP_SIGNALS_SHEET_NAME = 'SinaisSono';
 const SLEEP_SIGNALS_HEADERS = ['Recebido em', 'ID', 'Bebê', 'Horário', 'Sinais (JSON)', 'Outro sinal', 'Resposta'];
 const ACTIVE_SESSION_SHEET_NAME = 'Ativo';
 const SHARED_TOKEN = 'sonecas';
-const SCRIPT_VERSION = 'weekly-meal-menu-20261021-v4';
+const SCRIPT_VERSION = 'medications-20261222-v1';
 const ACTIVE_NAP_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const ACTIVE_NIGHT_MAX_AGE_MS = 18 * 60 * 60 * 1000;
 const ACTIVE_ROUTINE_MAX_AGE_MS = 8 * 60 * 60 * 1000;
@@ -176,6 +180,11 @@ function doGet(e) {
     return jsonResponse(listDiaperRows(getDiaperSheet()));
   }
 
+  if (e && e.parameter && e.parameter.action === 'listMedications') {
+    if (SHARED_TOKEN && token !== SHARED_TOKEN) return jsonResponse({ ok: false, error: 'Token inválido.' });
+    return jsonResponse(listMedications(getMedicationPlanSheet(), getMedicationDoseSheet()));
+  }
+
   if (e && e.parameter && e.parameter.action === 'listTummyTimes') {
     return jsonResponse(listTummyTimeRows(getTummyTimeSheet()));
   }
@@ -230,6 +239,10 @@ function doPost(e) {
 
     if (payload.action === 'deleteDiaper') {
       return jsonResponse(deleteRowById(getDiaperSheet(), payload.id));
+    }
+
+    if (payload.action === 'saveMedications') {
+      return jsonResponse(saveMedications(getMedicationPlanSheet(), getMedicationDoseSheet(), payload));
     }
 
     if (payload.action === 'deleteTummyTime') {
@@ -643,6 +656,83 @@ function getDiaperSheet() {
   }
 
   return sheet;
+}
+
+function getMedicationPlanSheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(MEDICATION_PLANS_SHEET_NAME);
+  if (!sheet) sheet = spreadsheet.insertSheet(MEDICATION_PLANS_SHEET_NAME);
+  if (sheet.getLastRow() === 0) { sheet.appendRow(MEDICATION_PLAN_HEADERS); sheet.setFrozenRows(1); }
+  else ensureSpecificHeaders(sheet, MEDICATION_PLAN_HEADERS);
+  return sheet;
+}
+
+function getMedicationDoseSheet() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(MEDICATION_DOSES_SHEET_NAME);
+  if (!sheet) sheet = spreadsheet.insertSheet(MEDICATION_DOSES_SHEET_NAME);
+  if (sheet.getLastRow() === 0) { sheet.appendRow(MEDICATION_DOSE_HEADERS); sheet.setFrozenRows(1); }
+  else ensureSpecificHeaders(sheet, MEDICATION_DOSE_HEADERS);
+  return sheet;
+}
+
+function listMedications(planSheet, doseSheet) {
+  const planValues = planSheet.getLastRow() < 2 ? [] : planSheet.getRange(2, 1, planSheet.getLastRow() - 1, MEDICATION_PLAN_HEADERS.length).getValues();
+  const doseValues = doseSheet.getLastRow() < 2 ? [] : doseSheet.getRange(2, 1, doseSheet.getLastRow() - 1, MEDICATION_DOSE_HEADERS.length).getValues();
+  return {
+    ok: true,
+    plans: planValues.filter((row) => row[1]).map((row) => ({
+      id: String(row[1]), name: String(row[2] || ''), amount: String(row[3] || ''), note: String(row[4] || ''),
+      scheduleType: String(row[5] || 'fixed'), time: toTimeString(row[6]),
+      startDate: medicationDateString(row[7]), endDate: medicationDateString(row[8]),
+      active: row[9] !== false && String(row[9]).toLowerCase() !== 'false', updatedAt: toIsoString(row[10])
+    })),
+    doses: doseValues.filter((row) => row[1]).map((row) => ({
+      id: String(row[1]), planId: String(row[2] || ''), name: String(row[3] || ''), amount: String(row[4] || ''), at: toDateTimeString(row[5])
+    }))
+  };
+}
+
+function medicationDateString(value) {
+  if (!value) return '';
+  if (Object.prototype.toString.call(value) === '[object Date]') return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(value).slice(0, 10);
+}
+
+function saveMedications(planSheet, doseSheet, payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const planRows = getExistingIdRows(planSheet);
+    const doseIds = getExistingIds(doseSheet);
+    const savedPlans = [];
+    const savedDoses = [];
+    (payload.plans || []).forEach((plan) => {
+      const id = String(plan.id || '');
+      if (!id || !plan.name || !/^\d{4}-\d{2}-\d{2}$/.test(plan.startDate || '')) return;
+      const row = [new Date(), id, String(plan.name), String(plan.amount || ''), String(plan.note || ''), plan.scheduleType === 'routine' ? 'routine' : 'fixed', String(plan.time || ''), String(plan.startDate), String(plan.endDate || ''), plan.active !== false, String(plan.updatedAt || '')];
+      const position = planRows.get(id);
+      if (position) {
+        const currentUpdatedAt = toIsoString(planSheet.getRange(position, 11).getValue());
+        if (currentUpdatedAt <= row[10]) planSheet.getRange(position, 1, 1, row.length).setValues([row]);
+      } else {
+        const nextRow = planSheet.getLastRow() + 1;
+        planSheet.getRange(nextRow, 1, 1, row.length).setValues([row]);
+        planRows.set(id, nextRow);
+      }
+      savedPlans.push(id);
+    });
+    (payload.doses || []).forEach((dose) => {
+      const id = String(dose.id || '');
+      if (!id || !dose.planId || !dose.at) return;
+      if (!doseIds.has(id)) {
+        doseSheet.appendRow([new Date(), id, String(dose.planId), String(dose.name || ''), String(dose.amount || ''), toDateTimeString(dose.at)]);
+        doseIds.add(id);
+      }
+      savedDoses.push(id);
+    });
+    return { ok: true, savedPlans: savedPlans, savedDoses: savedDoses };
+  } finally { lock.releaseLock(); }
 }
 
 function getTummyTimeSheet() {

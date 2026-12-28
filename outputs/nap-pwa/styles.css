@@ -2440,6 +2440,24 @@ select {
   -webkit-overflow-scrolling: touch;
 }
 
+.medication-sheet-card { width: min(560px, 100%); }
+.medication-sheet-card h3 { margin: 20px 0 8px; font-size: .98rem; }
+.medication-list { display: grid; gap: 9px; }
+.medication-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(168, 216, 240, .06); }
+.medication-item > div { min-width: 0; }
+.medication-item strong, .medication-item small { display: block; overflow-wrap: anywhere; }
+.medication-item small { margin-top: 3px; color: var(--muted); line-height: 1.35; }
+.medication-item-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+.medication-item-actions button { min-height: 38px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(168, 216, 240, .1); color: var(--ink); font: inherit; font-size: .78rem; }
+.medication-item-actions button:disabled { opacity: .55; }
+.medication-form-details { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.medication-form-details summary { cursor: pointer; font-weight: 700; }
+.medication-form-details form { display: grid; gap: 12px; margin-top: 14px; }
+.medication-form-details label { display: grid; gap: 5px; font-size: .8rem; color: var(--muted); }
+.medication-form-details input, .medication-form-details select { width: 100%; min-height: 43px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #101735; color: var(--ink); font: inherit; }
+.medication-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 430px) { .medication-item { align-items: stretch; flex-direction: column; } .medication-item-actions { align-self: flex-start; } }
+
 .profile-sheet-card {
   width: min(720px, 100%);
   overflow-x: hidden;

@@ -192,7 +192,7 @@ function saveSubscription(subscription) {
 function saveSchedules(endpoint, reminders) {
   if (!endpoint) throw new Error("Endpoint push ausente.");
   const now = Date.now();
-  const maxFuture = now + 48 * 60 * 60 * 1000;
+  const maxFuture = now + 7 * 24 * 60 * 60 * 1000;
   pushSchedules = pushSchedules.filter((item) => item.endpoint !== endpoint);
 
   reminders.forEach((reminder) => {

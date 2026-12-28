@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261207.v7";
+const APP_VERSION = "20261222.v1";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -15,7 +15,7 @@ const PUSH_SCHEDULE_ENDPOINT = "/api/push/schedule";
 const ACTIVE_NAP_NOTICE_KEY = "soneca-active-nap-notices-v1";
 const ACTIVE_NIGHT_NOTICE_KEY = "soneca-active-night-notices-v1";
 const ADAPTIVE_NOTICE_KEY = "soneca-adaptive-notices-v1";
-const SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyJibJjIEnxb5daOY5sHpQe9855y44Www7xQa4lHM95h6VY5vQh4OpSpzg7Lg4ehrp6Rw/exec";
+const SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzivy-gEWr6EP5a_Irttc5pM0CAB6Z2nzynH1cm48qyTsUb3pMveXGEWFODOy-Gdaq-pw/exec";
 const SHEETS_SHARED_TOKEN = "sonecas";
 const DEFAULT_DAY_START = "07:00";
 const CYCLE_START_GRACE_MINUTES = 5;
@@ -155,6 +155,8 @@ const defaultState = {
     synced: true
   },
   diapers: [],
+  medicationPlans: [],
+  medicationDoses: [],
   tummyTimes: [],
   sleepDiary: {},
   sleepSignals: [],
@@ -169,6 +171,7 @@ const defaultState = {
 let state = loadState();
 let syncMeta = loadSyncMeta();
 let notificationTimers = [];
+let medicationScheduleDay = dateInputValue(new Date());
 let backgroundPushReady = false;
 let remoteSchedulePromise = Promise.resolve();
 let currentRingStartMinutes = safeTimeToMinutes(state.dayStart || state.lastWake, 7 * 60);
@@ -261,6 +264,7 @@ const els = {
   openMeal: document.querySelector("#openMeal"),
   openPumping: document.querySelector("#openPumping"),
   openDiaper: document.querySelector("#openDiaper"),
+  openMedications: document.querySelector("#openMedications"),
   openTummyTime: document.querySelector("#openTummyTime"),
   openManualFeeding: document.querySelector("#openManualFeeding"),
   activeNapHint: document.querySelector("#activeNapHint"),
@@ -502,6 +506,26 @@ const els = {
   pumpingUseError: document.querySelector("#pumpingUseError"),
   pumpingHistory: document.querySelector("#pumpingHistory"),
   diaperSheet: document.querySelector("#diaperSheet"),
+  medicationSheet: document.querySelector("#medicationSheet"),
+  closeMedications: document.querySelector("#closeMedications"),
+  enableMedicationNotifications: document.querySelector("#enableMedicationNotifications"),
+  medicationToday: document.querySelector("#medicationToday"),
+  medicationPlans: document.querySelector("#medicationPlans"),
+  medicationHistory: document.querySelector("#medicationHistory"),
+  medicationForm: document.querySelector("#medicationForm"),
+  medicationFormDetails: document.querySelector("#medicationFormDetails"),
+  medicationFormTitle: document.querySelector("#medicationFormTitle"),
+  medicationEditId: document.querySelector("#medicationEditId"),
+  medicationName: document.querySelector("#medicationName"),
+  medicationAmount: document.querySelector("#medicationAmount"),
+  medicationSchedule: document.querySelector("#medicationSchedule"),
+  medicationTimeWrap: document.querySelector("#medicationTimeWrap"),
+  medicationTime: document.querySelector("#medicationTime"),
+  medicationStart: document.querySelector("#medicationStart"),
+  medicationEnd: document.querySelector("#medicationEnd"),
+  medicationNote: document.querySelector("#medicationNote"),
+  medicationMessage: document.querySelector("#medicationMessage"),
+  cancelMedicationEdit: document.querySelector("#cancelMedicationEdit"),
   closeDiaper: document.querySelector("#closeDiaper"),
   diaperTime: document.querySelector("#diaperTime"),
   tummyTimeSheet: document.querySelector("#tummyTimeSheet"),
@@ -629,12 +653,13 @@ async function refreshSharedRecordsNow() {
   sharedRecordsPollInFlight = true;
   const beforeRecords = sharedRecordSnapshot();
   try {
-    const [sleepLoad, feedingLoad, mealLoad, tummyLoad, pumpingLoad] = await Promise.allSettled([
+    const [sleepLoad, feedingLoad, mealLoad, tummyLoad, pumpingLoad, medicationLoad] = await Promise.allSettled([
       loadNapsFromSheet({ deferRender: true }),
       loadFeedingsFromSheet({ deferRender: true }),
       loadMealsFromSheet({ deferRender: true }),
       loadTummyTimesFromSheet({ deferRender: true }),
-      loadPumpingsFromSheet({ deferRender: true })
+      loadPumpingsFromSheet({ deferRender: true }),
+      loadMedicationsFromSheet()
     ]);
     await Promise.all([loadWeeklyIngredientsFromSheet(), loadMealRulesFromSheet()]);
     await Promise.all([syncWeeklyIngredientsToSheet(), syncMealRulesToSheet()]);
@@ -643,9 +668,11 @@ async function refreshSharedRecordsNow() {
     const loadedMeals = mealLoad.status === "fulfilled" ? mealLoad.value : null;
     const loadedTummyTimes = tummyLoad.status === "fulfilled" ? tummyLoad.value : null;
     const loadedPumpings = pumpingLoad.status === "fulfilled" ? pumpingLoad.value : null;
-    if (loadedSleep?.changed || loadedFeedings?.changed || loadedMeals?.changed || loadedTummyTimes?.changed || loadedPumpings?.changed) {
+    const loadedMedications = medicationLoad.status === "fulfilled" ? medicationLoad.value : null;
+    if (loadedSleep?.changed || loadedFeedings?.changed || loadedMeals?.changed || loadedTummyTimes?.changed || loadedPumpings?.changed || loadedMedications?.changed) {
       saveState();
       render();
+      if (loadedMedications?.changed) scheduleCurrentNotifications();
       const received = receivedSyncChanges(beforeRecords);
       if (received.length) rememberSyncChanges(received);
       if (loadedSleep?.error) markSyncWarning("Registros de sono não puderam ser conferidos agora.");
@@ -771,6 +798,21 @@ function bindEvents() {
     .forEach((input) => input.addEventListener("change", updateSleepNoticeLead));
 
   els.openStartSheet.addEventListener("click", () => toggleStartSheet(true));
+  els.openMedications?.addEventListener("click", () => {
+    toggleStartSheet(false);
+    els.medicationStart.value = dateInputValue(new Date());
+    setSheetOpen(els.medicationSheet, true);
+    renderMedications();
+  });
+  els.closeMedications?.addEventListener("click", () => setSheetOpen(els.medicationSheet, false));
+  els.enableMedicationNotifications?.addEventListener("click", requestNotificationPermission);
+  els.medicationSchedule?.addEventListener("change", () => {
+    els.medicationTimeWrap.hidden = els.medicationSchedule.value === "routine";
+  });
+  els.medicationForm?.addEventListener("submit", saveMedicationPlan);
+  els.cancelMedicationEdit?.addEventListener("click", resetMedicationForm);
+  els.medicationToday?.addEventListener("click", handleMedicationAction);
+  els.medicationPlans?.addEventListener("click", handleMedicationAction);
   els.closeStartSheet.addEventListener("click", () => toggleStartSheet(false));
   els.startSheet.addEventListener("click", handleStartActionInfoClick, true);
   if (els.napStartTime) {
@@ -1270,6 +1312,12 @@ function startNightRoutine(startedAt = new Date()) {
   }
   state.nightRoutineStartedAt = startedAt.toISOString();
   state.nightRoutineId = newRoutineId(startedAt);
+  if (age <= 5 * 60000 && canNotify()) {
+    const day = dateInputValue(startedAt);
+    state.medicationPlans.filter((plan) => plan.scheduleType === "routine" && Medications.activeOn(plan, day)
+      && !state.medicationDoses.some((dose) => dose.id === Medications.doseId(plan.id, day)))
+      .forEach((plan) => notify(`Lembrete: ${plan.name}`, `A rotina noturna começou. Registre ${plan.name} somente após administrar conforme orientação recebida.`, `soneca-medicamento-${plan.id}-${day}`));
+  }
   setHint(`Rotina noturna iniciada às ${timeLabel(startedAt)}. Não vou sugerir novas sonecas até a hora de dormir.`);
   saveState();
   syncActiveSessionToSheet();
@@ -2397,6 +2445,7 @@ function render() {
   renderPrediction(prediction);
   renderDayPlanner(prediction);
   renderMealSchedule(prediction);
+  renderMedications();
   renderLastFeedingDock();
   renderLastMealDock();
   renderPumping();
@@ -2410,6 +2459,11 @@ function render() {
 
 function renderLiveTick() {
   if (isInitialLoading) return;
+  const today = dateInputValue(new Date());
+  if (medicationScheduleDay !== today) {
+    medicationScheduleDay = today;
+    scheduleCurrentNotifications();
+  }
   reconcileInvalidResumedNight();
   const currentAge = currentBabyAgeMonths();
   if (state.babyAge !== currentAge) {
@@ -2424,6 +2478,7 @@ function renderLiveTick() {
   renderPrediction(prediction);
   renderDayPlanner(prediction);
   renderMealSchedule(prediction);
+  if (els.medicationSheet?.getAttribute("aria-hidden") === "false") renderMedications();
   renderLastFeedingDock();
   renderLastMealDock();
   renderPumping();
@@ -6152,7 +6207,7 @@ function clearLocalActiveSession(message = "") {
 
 async function loadFromSheet() {
   const sleepBefore = JSON.stringify([state.naps, state.nights, state.sleepDiary, state.sleepSignals]);
-  const [sleepLoad, feedingLoad, mealLoad, diaryLoad, diaperLoad, tummyLoad, pumpingLoad, signalLoad] = await Promise.allSettled([
+  const [sleepLoad, feedingLoad, mealLoad, diaryLoad, diaperLoad, tummyLoad, pumpingLoad, signalLoad, medicationLoad] = await Promise.allSettled([
     loadNapsFromSheet({ deferRender: true }),
     loadFeedingsFromSheet({ deferRender: true }),
     loadMealsFromSheet({ deferRender: true }),
@@ -6160,7 +6215,8 @@ async function loadFromSheet() {
     loadDiapersFromSheet({ deferRender: true }),
     loadTummyTimesFromSheet({ deferRender: true }),
     loadPumpingsFromSheet({ deferRender: true }),
-    loadSleepSignalsFromSheet({ deferRender: true })
+    loadSleepSignalsFromSheet({ deferRender: true }),
+    loadMedicationsFromSheet()
   ]);
   await Promise.all([loadWeeklyIngredientsFromSheet(), loadMealRulesFromSheet()]);
 
@@ -6172,16 +6228,17 @@ async function loadFromSheet() {
   const loadedTummyTimes = tummyLoad.status === "fulfilled" ? tummyLoad.value : null;
   const loadedPumpings = pumpingLoad.status === "fulfilled" ? pumpingLoad.value : null;
   const loadedSignals = signalLoad.status === "fulfilled" ? signalLoad.value : null;
-  const loadedCount = (loadedSleep?.count || 0) + (loadedFeedings?.count || 0) + (loadedMeals?.count || 0) + (loadedDiary?.count || 0) + (loadedDiapers?.count || 0) + (loadedTummyTimes?.count || 0) + (loadedPumpings?.count || 0) + (loadedSignals?.count || 0);
-  const errors = [loadedSleep, loadedFeedings, loadedMeals, loadedDiary, loadedDiapers, loadedTummyTimes, loadedPumpings, loadedSignals]
+  const loadedMedications = medicationLoad.status === "fulfilled" ? medicationLoad.value : null;
+  const loadedCount = (loadedSleep?.count || 0) + (loadedFeedings?.count || 0) + (loadedMeals?.count || 0) + (loadedDiary?.count || 0) + (loadedDiapers?.count || 0) + (loadedTummyTimes?.count || 0) + (loadedPumpings?.count || 0) + (loadedSignals?.count || 0) + (loadedMedications?.count || 0);
+  const errors = [loadedSleep, loadedFeedings, loadedMeals, loadedDiary, loadedDiapers, loadedTummyTimes, loadedPumpings, loadedSignals, loadedMedications]
     .filter((result) => result && result.error)
     .map((result) => result.error);
 
-  if (loadedCount || loadedSleep?.changed || loadedFeedings?.changed || loadedMeals?.changed || loadedDiary?.changed || loadedDiapers?.changed || loadedTummyTimes?.changed || loadedPumpings?.changed || loadedSignals?.changed) {
+  if (loadedCount || loadedSleep?.changed || loadedFeedings?.changed || loadedMeals?.changed || loadedDiary?.changed || loadedDiapers?.changed || loadedTummyTimes?.changed || loadedPumpings?.changed || loadedSignals?.changed || loadedMedications?.changed) {
     clearLocalActiveSessionIfCompleted();
     saveState();
     render();
-    if (sleepBefore !== JSON.stringify([state.naps, state.nights, state.sleepDiary, state.sleepSignals])) {
+    if (sleepBefore !== JSON.stringify([state.naps, state.nights, state.sleepDiary, state.sleepSignals]) || loadedMedications?.changed) {
       scheduleCurrentNotifications();
     }
   }
@@ -6295,7 +6352,8 @@ function syncPendingAfterInitialLoad() {
     syncPendingPumpingDiscardsToSheet(),
     syncPumpingPlanToSheet(),
     syncWeeklyIngredientsToSheet(),
-    syncMealRulesToSheet()
+    syncMealRulesToSheet(),
+    syncPendingMedicationsToSheet()
   ]).finally(() => { pendingRecordsSyncPromise = null; });
   return pendingRecordsSyncPromise;
 }
@@ -7922,10 +7980,13 @@ function scheduleUpcomingNotifications() {
     schedulePumpingReminder(pumpingReminder);
     reminders.push(pumpingReminder);
   }
+  const medicationReminders = upcomingMedicationReminders();
+  medicationReminders.forEach(scheduleMedicationReminder);
+  reminders.push(...medicationReminders);
   if (!hasNapSlot) {
     reminders.splice(0, 2);
   }
-  reminders.filter((reminder) => reminder !== pumpingReminder).forEach((reminder) => {
+  reminders.filter((reminder) => reminder !== pumpingReminder && !medicationReminders.includes(reminder)).forEach((reminder) => {
     applyFriendlyReminderCopy(reminder, prediction, night);
     scheduleReminder(reminder, now);
   });
@@ -7955,15 +8016,17 @@ function scheduleCurrentNotifications() {
 function scheduleActiveNightNotifications() {
   if (!canNotify() || !state.activeNightStart) return;
   clearNotificationTimers();
+  const medicationReminders = upcomingMedicationReminders();
+  medicationReminders.forEach(scheduleMedicationReminder);
 
   if (state.activeNightAwakeStart) {
-    syncRemoteNotificationScheduleAbsolute([]);
+    syncRemoteNotificationScheduleAbsolute(medicationReminders);
     updateNotificationHelp("O alerta de duração será recalculado quando ela voltar a dormir.");
     return;
   }
 
   const plan = activeNightSleepAlertPlan();
-  if (!plan) return;
+  if (!plan) { syncRemoteNotificationScheduleAbsolute(medicationReminders); return; }
   const reminder = {
     at: plan.at.toISOString(),
     title: "Sono noturno longo 🌙",
@@ -7983,12 +8046,12 @@ function scheduleActiveNightNotifications() {
       markActiveNightNoticeSent(reminder.tag);
       notify(reminder.title, activeNightSleepAlertBody(currentPlan), reminder.tag);
     }, delay));
-    syncRemoteNotificationScheduleAbsolute([reminder]);
+    syncRemoteNotificationScheduleAbsolute([reminder, ...medicationReminders]);
     updateNotificationHelp(`Alerta de duração desta noite previsto em ${formatDuration(delay / 60000)}.`);
     return;
   }
 
-  syncRemoteNotificationScheduleAbsolute([]);
+  syncRemoteNotificationScheduleAbsolute(medicationReminders);
   if (plan.slept >= plan.threshold && !wasActiveNightNoticeSent(reminder.tag)) {
     markActiveNightNoticeSent(reminder.tag);
     notify(reminder.title, reminder.body, reminder.tag);
@@ -8033,6 +8096,8 @@ function scheduleActiveNapNotifications() {
 
   const elapsedMinutes = Math.floor((Date.now() - started) / 60000);
   const pumpingReminder = nextPumpingReminder(new Date());
+  const medicationReminders = upcomingMedicationReminders();
+  medicationReminders.forEach(scheduleMedicationReminder);
   const activeReminders = [
     { minute: 30, body: "Soneca há 30 minutos. Observe se vai emendar o próximo ciclo.", tag: "soneca-ativa-30" },
     { minute: 45, body: "Soneca há 45 minutos. Muitos bebês mudam de ciclo nessa faixa.", tag: "soneca-ativa-45" },
@@ -8071,11 +8136,53 @@ function scheduleActiveNapNotifications() {
       tag: pumpingReminder.tag
     });
   }
+  remoteReminders.push(...medicationReminders);
   syncRemoteNotificationScheduleAbsolute(remoteReminders);
   updateNotificationHelp(nextDelay === null
     ? "Os marcos de acompanhamento desta soneca já passaram."
     : `Próximo lembrete desta soneca previsto em ${formatDuration(nextDelay / 60000)}.`
   );
+}
+
+function upcomingMedicationReminders() {
+  const now = new Date();
+  const reminders = [];
+  const routineMinutes = medicationRoutineMinutes();
+  (state.medicationPlans || []).forEach((plan) => {
+    for (let offset = 0; offset < 7; offset += 1) {
+      const dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const day = dateInputValue(dayDate);
+      if (state.medicationDoses.some((dose) => dose.id === Medications.doseId(plan.id, day))) continue;
+      const futureRoutineMinutes = offset && plan.scheduleType === "routine"
+        ? safeTimeToMinutes(state.bedtime, 19 * 60 + 30) - EVENING_ROUTINE_MINUTES
+        : routineMinutes;
+      const scheduled = Medications.scheduledAt(plan, day, futureRoutineMinutes);
+      if (!scheduled) continue;
+      const at = new Date(scheduled);
+      if (at.getTime() <= now.getTime() + 5000) continue;
+      reminders.push({
+        id: `soneca-medicamento-${plan.id}-${day}`,
+        at: at.toISOString(),
+        absoluteAt: at.toISOString(),
+        title: `Lembrete: ${plan.name}`,
+        body: `Horário cadastrado para ${plan.name}${plan.amount ? ` (${plan.amount})` : ""}. Registre no Soneca somente após administrar, conforme orientação recebida.`,
+        tag: `soneca-medicamento-${plan.id}-${day}`
+      });
+    }
+  });
+  return reminders;
+}
+
+function scheduleMedicationReminder(reminder) {
+  const delay = new Date(reminder.at).getTime() - Date.now();
+  if (delay <= 0 || delay > 18 * 3600000) return;
+  notificationTimers.push(setTimeout(() => {
+    const day = reminder.tag.slice(-10);
+    const planId = reminder.tag.slice("soneca-medicamento-".length, -11);
+    if (!state.medicationPlans.some((plan) => plan.id === planId && Medications.activeOn(plan, day))) return;
+    if (state.medicationDoses.some((dose) => dose.id === Medications.doseId(planId, day))) return;
+    notify(reminder.title, reminder.body, reminder.tag);
+  }, delay));
 }
 
 function applyFriendlyActiveNapCopy(reminder) {
@@ -9573,6 +9680,8 @@ function loadState() {
       .filter((record) => record?.id && !Number.isNaN(new Date(record.at).getTime()))
       .map((record) => ({ ...record, signals: Array.isArray(record.signals) ? record.signals : [], synced: Boolean(record.synced) }))
       .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 500);
+    loaded.medicationPlans = (Array.isArray(loaded.medicationPlans) ? loaded.medicationPlans : []).filter((plan) => plan?.id && plan?.name);
+    loaded.medicationDoses = (Array.isArray(loaded.medicationDoses) ? loaded.medicationDoses : []).filter((dose) => dose?.id && dose?.planId && !Number.isNaN(new Date(dose.at).getTime()));
     loaded.sleepNoticeLead = { ...AdaptiveSleep.DEFAULT_LEAD, ...(loaded.sleepNoticeLead || {}) };
     loaded.activeNightAwakenings = normalizeAwakenings(loaded.activeNightAwakenings || []);
     loaded.babyBirthDate = normalizeDateInputValue(loaded.babyBirthDate);
@@ -9794,7 +9903,7 @@ function markSyncError(message) {
 }
 
 function pendingSyncCount() {
-  const recordCount = [state.naps, state.nights, state.feedings, state.meals, state.pumpings, state.pumpingUses, state.pumpingMerges, state.pumpingDiscards, state.diapers, state.tummyTimes, state.sleepSignals]
+  const recordCount = [state.naps, state.nights, state.feedings, state.meals, state.pumpings, state.pumpingUses, state.pumpingMerges, state.pumpingDiscards, state.diapers, state.tummyTimes, state.sleepSignals, state.medicationPlans, state.medicationDoses]
     .reduce((total, records) => total + (records || []).filter((record) => record?.synced !== true).length, 0);
   const diaryCount = Object.values(state.sleepDiary || {}).filter((entry) => entry?.synced === false).length;
   return recordCount + diaryCount;
@@ -9992,6 +10101,7 @@ function closeAllSheets(exceptSheet = null) {
     els.mealSheet,
     els.pumpingSheet,
     els.diaperSheet,
+    els.medicationSheet,
     els.tummyTimeSheet
   ].forEach((sheet) => {
     if (sheet && sheet !== exceptSheet) {
@@ -10027,6 +10137,7 @@ function updateSheetOpenState() {
     els.mealSheet,
     els.pumpingSheet,
     els.diaperSheet,
+    els.medicationSheet,
     els.tummyTimeSheet
   ].some((sheet) => sheet && sheet.getAttribute("aria-hidden") === "false");
   document.body.classList.toggle("sheet-open", hasOpenSheet);
@@ -10804,6 +10915,157 @@ function openDiaperSheet() {
   showDiaperError("");
   selectDiaperType(selectedDiaperType || "pee");
   toggleDiaperSheet(true);
+}
+
+function medicationRoutineMinutes() {
+  return calculateNightSuggestion(calculatePrediction()).start;
+}
+
+function medicationScheduleFor(plan, day = dateInputValue(new Date())) {
+  return Medications.scheduledAt(plan, day, medicationRoutineMinutes());
+}
+
+function renderMedications() {
+  if (!els.medicationToday) return;
+  const today = dateInputValue(new Date());
+  const plans = (state.medicationPlans || []).filter((plan) => Medications.activeOn(plan, today));
+  els.medicationToday.innerHTML = plans.length ? plans.map((plan) => {
+    const scheduled = medicationScheduleFor(plan, today);
+    const dose = state.medicationDoses.find((item) => item.id === Medications.doseId(plan.id, today));
+    return `<article class="medication-item"><div><strong>${escapeHtml(plan.name)}</strong><small>${scheduled ? `Lembrete ${escapeHtml(scheduled.slice(11, 16))}` : "Horário indisponível"}${plan.amount ? ` · ${escapeHtml(plan.amount)}` : ""}</small><small>${dose ? `Registrado às ${escapeHtml(timeLabel(new Date(dose.at)))}` : "Ainda não registrado"}</small></div><div class="medication-item-actions"><button type="button" data-medication-take="${escapeHtml(plan.id)}" ${dose ? "disabled" : ""}>${dose ? "Registrado" : "Registrar dose"}</button></div></article>`;
+  }).join("") : '<p class="fineprint">Nenhum medicamento programado para hoje.</p>';
+  const allPlans = [...(state.medicationPlans || [])].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+  els.medicationPlans.innerHTML = allPlans.length ? allPlans.map((plan) => `<article class="medication-item"><div><strong>${escapeHtml(plan.name)}</strong><small>${plan.scheduleType === "routine" ? "Início previsto da rotina noturna" : `Todos os dias às ${escapeHtml(plan.time || "--:--")}`} · ${escapeHtml(plan.startDate)}${plan.endDate ? ` até ${escapeHtml(plan.endDate)}` : ""}</small><small>${plan.active === false ? "Pausado" : "Ativo"}${plan.note ? ` · ${escapeHtml(plan.note)}` : ""}</small></div><div class="medication-item-actions"><button type="button" data-medication-edit="${escapeHtml(plan.id)}">Editar</button><button type="button" data-medication-toggle="${escapeHtml(plan.id)}">${plan.active === false ? "Ativar" : "Pausar"}</button></div></article>`).join("") : '<p class="fineprint">Nenhum medicamento cadastrado.</p>';
+  const recentDoses = [...(state.medicationDoses || [])].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 14);
+  els.medicationHistory.innerHTML = recentDoses.length ? recentDoses.map((dose) => `<article class="medication-item"><div><strong>${escapeHtml(dose.name || "Medicamento")}</strong><small>${escapeHtml(new Date(dose.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }))}${dose.amount ? ` · ${escapeHtml(dose.amount)}` : ""}</small></div></article>`).join("") : '<p class="fineprint">Nenhuma dose registrada.</p>';
+}
+
+function resetMedicationForm() {
+  els.medicationForm.reset();
+  els.medicationEditId.value = "";
+  els.medicationStart.value = dateInputValue(new Date());
+  els.medicationTimeWrap.hidden = false;
+  els.medicationFormTitle.textContent = "Adicionar medicamento";
+  els.cancelMedicationEdit.hidden = true;
+  els.medicationMessage.textContent = "";
+}
+
+function saveMedicationPlan(event) {
+  event.preventDefault();
+  const name = els.medicationName.value.trim();
+  const startDate = els.medicationStart.value;
+  const endDate = els.medicationEnd.value;
+  const scheduleType = els.medicationSchedule.value;
+  if (!name || !startDate || (endDate && endDate < startDate) || (scheduleType === "fixed" && !els.medicationTime.value)) {
+    els.medicationMessage.textContent = "Confira nome, horário e período.";
+    return;
+  }
+  const existing = state.medicationPlans.find((item) => item.id === els.medicationEditId.value);
+  const plan = {
+    id: existing?.id || `med-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    name, amount: els.medicationAmount.value.trim(), note: els.medicationNote.value.trim(),
+    scheduleType, time: scheduleType === "fixed" ? els.medicationTime.value : "",
+    startDate, endDate, active: existing?.active !== false,
+    updatedAt: new Date().toISOString(), synced: false
+  };
+  state.medicationPlans = [plan, ...state.medicationPlans.filter((item) => item.id !== plan.id)];
+  saveState();
+  resetMedicationForm();
+  els.medicationFormDetails.open = false;
+  renderMedications();
+  scheduleCurrentNotifications();
+  syncMedicationsToSheet();
+  els.medicationMessage.textContent = "Lembrete salvo. A quantidade não é calculada pelo app.";
+}
+
+function handleMedicationAction(event) {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const planId = button.dataset.medicationTake || button.dataset.medicationEdit || button.dataset.medicationToggle;
+  const plan = state.medicationPlans.find((item) => item.id === planId);
+  if (!plan) return;
+  if (button.dataset.medicationEdit) {
+    els.medicationEditId.value = plan.id;
+    els.medicationName.value = plan.name;
+    els.medicationAmount.value = plan.amount || "";
+    els.medicationSchedule.value = plan.scheduleType;
+    els.medicationTime.value = plan.time || "10:00";
+    els.medicationTimeWrap.hidden = plan.scheduleType === "routine";
+    els.medicationStart.value = plan.startDate;
+    els.medicationEnd.value = plan.endDate || "";
+    els.medicationNote.value = plan.note || "";
+    els.medicationFormTitle.textContent = "Editar medicamento";
+    els.cancelMedicationEdit.hidden = false;
+    els.medicationFormDetails.open = true;
+    els.medicationFormDetails.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (button.dataset.medicationToggle) {
+    plan.active = plan.active === false;
+    plan.updatedAt = new Date().toISOString();
+    plan.synced = false;
+    saveState();
+    renderMedications();
+    scheduleCurrentNotifications();
+    syncMedicationsToSheet();
+    return;
+  }
+  const at = new Date();
+  const day = dateInputValue(at);
+  const id = Medications.doseId(plan.id, day);
+  if (state.medicationDoses.some((dose) => dose.id === id)) return;
+  state.medicationDoses.unshift({ id, planId: plan.id, name: plan.name, amount: plan.amount, at: at.toISOString(), synced: false });
+  saveState();
+  renderMedications();
+  scheduleCurrentNotifications();
+  syncMedicationsToSheet();
+  els.medicationMessage.textContent = `${plan.name}: dose registrada às ${timeLabel(at)}.`;
+}
+
+async function loadMedicationsFromSheet() {
+  if (!SHEETS_WEB_APP_URL) return { count: 0, changed: false };
+  try {
+    const result = await fetchSheetJson(`${SHEETS_WEB_APP_URL}?action=listMedications&token=${encodeURIComponent(SHEETS_SHARED_TOKEN)}`);
+    if (!result.ok || !Array.isArray(result.plans) || !Array.isArray(result.doses)) throw new Error(result.error || "Publique a nova versão do Apps Script.");
+    const before = JSON.stringify([state.medicationPlans, state.medicationDoses]);
+    const plans = new Map(state.medicationPlans.filter((plan) => !plan.synced).map((plan) => [plan.id, plan]));
+    result.plans.forEach((plan) => {
+      const local = plans.get(plan.id);
+      if (!local || (local.updatedAt || "") < (plan.updatedAt || "")) plans.set(plan.id, { ...plan, synced: true });
+    });
+    state.medicationPlans = [...plans.values()];
+    const doses = new Map(state.medicationDoses.filter((dose) => !dose.synced).map((dose) => [dose.id, dose]));
+    result.doses.forEach((dose) => { if (dose.id && dose.at) doses.set(dose.id, { ...dose, synced: true }); });
+    state.medicationDoses = [...doses.values()].sort((a, b) => new Date(b.at) - new Date(a.at));
+    return { count: result.plans.length + result.doses.length, changed: before !== JSON.stringify([state.medicationPlans, state.medicationDoses]) };
+  } catch (error) {
+    return { count: 0, changed: false, error: `Medicamentos não sincronizados: ${error.message}` };
+  }
+}
+
+async function syncPendingMedicationsToSheet() {
+  if (state.medicationPlans.some((plan) => !plan.synced) || state.medicationDoses.some((dose) => !dose.synced)) await syncMedicationsToSheet();
+}
+
+async function syncMedicationsToSheet() {
+  if (!SHEETS_WEB_APP_URL) return;
+  const plans = state.medicationPlans.filter((plan) => !plan.synced);
+  const doses = state.medicationDoses.filter((dose) => !dose.synced);
+  if (!plans.length && !doses.length) return;
+  const sentPlanVersions = new Map(plans.map((plan) => [plan.id, plan.updatedAt]));
+  try {
+    const response = await fetch(SHEETS_WEB_APP_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ token: SHEETS_SHARED_TOKEN, action: "saveMedications", plans, doses }) });
+    const result = await response.json();
+    if (!result.ok) throw new Error(result.error || "Falha ao salvar medicamentos.");
+    if (!Array.isArray(result.savedPlans) || !Array.isArray(result.savedDoses)) throw new Error("Publique a nova versão do Apps Script para sincronizar medicamentos.");
+    const savedPlans = new Set(result.savedPlans || []);
+    const savedDoses = new Set(result.savedDoses || []);
+    state.medicationPlans.forEach((plan) => { if (savedPlans.has(plan.id) && sentPlanVersions.get(plan.id) === plan.updatedAt) plan.synced = true; });
+    state.medicationDoses.forEach((dose) => { if (savedDoses.has(dose.id)) dose.synced = true; });
+    saveState();
+  } catch (error) {
+    els.medicationMessage.textContent = `Salvo neste aparelho; sincronização pendente: ${error.message}`;
+  }
 }
 
 function toggleDiaperSheet(open) {

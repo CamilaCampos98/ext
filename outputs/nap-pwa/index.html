@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=20261207.v6">
+    <link rel="stylesheet" href="styles.css?v=20261222.v1">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -578,6 +578,11 @@
             <strong>Alimentação</strong>
             <span class="action-info" title="Registra o que comeu e se bebeu água."><i class="fa-solid fa-info" aria-hidden="true"></i></span>
           </button>
+          <button class="manual-card-button" id="openMedications" type="button">
+            <i class="fa-solid fa-pills" aria-hidden="true"></i>
+            <strong>Medicamentos</strong>
+            <span class="action-info" title="Agenda lembretes e registra doses administradas, sem calcular a quantidade."><i class="fa-solid fa-info" aria-hidden="true"></i></span>
+          </button>
           <button class="manual-card-button diaper" id="openDiaper" type="button">
             <i class="fa-solid fa-baby" aria-hidden="true"></i>
             <strong>Troca de fraldas</strong>
@@ -846,6 +851,37 @@
       </div>
     </div>
 
+    <div class="sheet" id="medicationSheet" aria-hidden="true">
+      <div class="sheet-card medication-sheet-card">
+        <button class="icon-button close" id="closeMedications" aria-label="Fechar">x</button>
+        <p class="label">Cuidados</p>
+        <h2>Medicamentos e suplementos</h2>
+        <p class="fineprint">Cadastre somente o que foi orientado para a Lívia. O app não calcula doses nem orienta compensar uma dose esquecida.</p>
+        <button class="secondary full-width" id="enableMedicationNotifications" type="button">Ativar lembretes neste celular</button>
+        <h3>Hoje</h3>
+        <div id="medicationToday" class="medication-list" aria-live="polite"></div>
+        <details id="medicationFormDetails" class="medication-form-details">
+          <summary id="medicationFormTitle">Adicionar medicamento</summary>
+          <form id="medicationForm">
+            <input id="medicationEditId" type="hidden">
+            <label>Nome<input id="medicationName" type="text" maxlength="80" required placeholder="Ex.: Ferro"></label>
+            <label>Quantidade e orientação prescritas (opcional)<input id="medicationAmount" type="text" maxlength="120" placeholder="Conforme prescrição"></label>
+            <label>Quando lembrar<select id="medicationSchedule"><option value="fixed">Horário fixo</option><option value="routine">Início previsto da rotina noturna</option></select></label>
+            <label id="medicationTimeWrap">Horário<input id="medicationTime" type="time" value="10:00"></label>
+            <div class="medication-dates"><label>Início<input id="medicationStart" type="date" required></label><label>Até (opcional)<input id="medicationEnd" type="date"></label></div>
+            <label>Observações (opcional)<input id="medicationNote" type="text" maxlength="200"></label>
+            <button class="primary full-width" type="submit">Salvar lembrete</button>
+            <button class="secondary full-width" id="cancelMedicationEdit" type="button" hidden>Cancelar edição</button>
+          </form>
+        </details>
+        <p id="medicationMessage" class="fineprint" role="status"></p>
+        <h3>Programados</h3>
+        <div id="medicationPlans" class="medication-list"></div>
+        <h3>Últimos registros</h3>
+        <div id="medicationHistory" class="medication-list"></div>
+      </div>
+    </div>
+
     <div class="sheet" id="tummyTimeSheet" aria-hidden="true">
       <div class="sheet-card nap-start-card">
         <button class="icon-button close" id="closeTummyTime" aria-label="Fechar">x</button>
@@ -941,6 +977,7 @@
     <script src="food-catalog.js?v=20261127.v1" defer></script>
     <script src="meal-schedule.js?v=20261207.v1" defer></script>
     <script src="adaptive-sleep.js?v=20261207.v4" defer></script>
-    <script src="app.js?v=20261207.v7" defer></script>
+    <script src="medications.js?v=20261222.v1" defer></script>
+    <script src="app.js?v=20261222.v1" defer></script>
   </body>
 </html>
