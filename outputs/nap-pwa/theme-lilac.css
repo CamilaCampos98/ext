@@ -23,7 +23,10 @@
   --shadow: 0 22px 56px rgba(19, 11, 34, .42);
 }
 
+html,
 body {
+  min-height: 100vh;
+  min-height: 100dvh;
   background:
     radial-gradient(ellipse at 50% -12%, rgba(185, 145, 220, .48), transparent 48%),
     radial-gradient(ellipse at 85% 53%, rgba(126, 89, 174, .2), transparent 48%),
