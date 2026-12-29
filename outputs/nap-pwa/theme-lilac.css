@@ -17,6 +17,9 @@
   --night-color: #8064bf;
   --feed: #d288e6;
   --tummy: #b6dfd7;
+  --baby-blue: #d8c1f1;
+  --ice: #eee0ff;
+  --text: #fff9ff;
   --marker-shell-fill: #463557;
   --peach: #ffd1b5;
   --warn: #f6bcbd;
@@ -498,6 +501,106 @@ input[type="radio"] { accent-color: #c79bf2; }
 .meal-profile-card,
 .meal-nutrition-panel,
 .weekly-shopping-details { border-color: var(--line); }
+
+/* Superfícies internas que ainda herdavam o azul do tema anterior. */
+.sync-status-banner,
+.sync-overview-item,
+.sync-change-item,
+.undo-toast,
+.nap-detail-card,
+.profile-observation-card,
+.timer-panel,
+.install-note,
+.app-update-card,
+.install-instructions,
+.app-update-toast,
+.insight-grid div,
+.goals-card,
+.history li,
+.notice-card,
+.report-reading-period,
+.report-filter div,
+.report-date-jump,
+.legend-item,
+.activity-card,
+.diary-stats div,
+.sleep-diary-card,
+.diary-tips,
+.empty-diary,
+.diary-choice,
+.sleep-diary-card .diary-help-option,
+.feeding-pump-option,
+.weekly-shopping-details,
+.weekly-shopping-row,
+.weekly-effect-row,
+.food-catalog-entry,
+.food-catalog-item,
+.food-catalog-safety,
+.meal-suggestion,
+.manual-card-button,
+.start-info-text,
+.checkbox-grid label,
+.feeding-profile {
+  border-color: var(--line);
+  background: rgba(53, 40, 76, .78);
+  color: var(--ink);
+}
+.sync-status-icon,
+.sync-change-item > i,
+.activity-card span,
+.manual-card-button i,
+.weekly-shopping-options .weekly-shopping-add,
+.undo-toast button {
+  border-color: var(--line);
+  background: rgba(204, 164, 240, .19);
+  color: #ead0ff;
+}
+.sync-status-banner[data-status="warning"],
+.sync-status-banner[data-status="error"] { color: var(--ink); }
+.history li.history-cycle-header,
+.manual-card-button.is-context-primary,
+.diary-choice.is-selected,
+.sleep-diary-card .diary-help-option:has(input:checked) {
+  border-color: rgba(225, 196, 250, .48);
+  background: rgba(116, 83, 151, .45);
+}
+.manual-card-button.night,
+.manual-card-button.feeding,
+.manual-card-button.meal,
+.manual-card-button.diaper,
+.manual-card-button.tummy { border-color: var(--line); background: rgba(96, 68, 130, .42); }
+.manual-card-button.night i,
+.manual-card-button.feeding i,
+.manual-card-button.meal i,
+.manual-card-button.diaper i,
+.manual-card-button.tummy i { background: rgba(204, 164, 240, .19); color: #ead0ff; }
+.manual-card-button.is-context-primary { background: rgba(136, 99, 177, .62); }
+.breast-card.productive { background: radial-gradient(circle at 10% 50%, rgba(207, 151, 232, .2), transparent 46%), rgba(53, 40, 76, .78); }
+.breast-card.slow { background: radial-gradient(circle at 10% 50%, rgba(174, 147, 225, .18), transparent 46%), rgba(53, 40, 76, .78); }
+.stock-pot-card.is-dragging { background: #49365f; }
+.stock-pot-card.is-drop-target { background: #5c4175; }
+.pumping-opportunity { background: linear-gradient(135deg, rgba(116, 80, 151, .65), rgba(55, 40, 77, .83)); }
+.pumping-history-side.right { background: #8868ba; }
+.pumping-history-side.both { background: linear-gradient(135deg, #b474ba 50%, #8868ba 50%); }
+.pumping-history-side.used { background: #77589d; }
+.breast-illustration.right { background: rgba(110, 76, 150, .25); }
+.breast-illustration.right::before { background: linear-gradient(180deg, #ddc2ff, #9470c9); }
+.pumping-formula span.total,
+.stock-pot-first { background: rgba(180, 134, 225, .22); color: #f2e5ff; }
+.pumping-switch span { background: #59476b; }
+.pumping-switch input:checked + span { background: #a87ad5; }
+.weekly-ingredients textarea,
+.weekly-effect-row select,
+.food-catalog-card input,
+.food-catalog-card select,
+.diary-fields select,
+.diary-fields input,
+.inline-input,
+.start-time-panel input { border-color: var(--line); background: #30263f; color: var(--ink); }
+.report-simple-track { background: rgba(219, 184, 250, .14); }
+.report-bar-night { background: #8769bd; }
+.report-bar-nap { background: #c49dea; }
+.report-bar-diaper { background: #e4c6f5; }
 
 @media (max-width: 560px) {
   .nap-forecast-compact { width: min(100%, calc(100vw - 34px)); }
