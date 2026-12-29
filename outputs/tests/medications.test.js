@@ -26,6 +26,32 @@ test('pausa impede lembrete e uma dose diária mantém ID estável', () => {
   assert.notEqual(Medications.doseId('iron', '2026-12-22'), Medications.doseId('iron', '2026-12-23'));
 });
 
+test('ciclo mostra só medicamentos pendentes no intervalo do dia', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'nap-pwa', 'app.js'), 'utf8');
+  const start = app.indexOf('function pendingMedicationRingMarkers(');
+  const end = app.indexOf('\nfunction renderMedications()', start);
+  assert.ok(start > 0 && end > start);
+  const day = '2026-12-22';
+  const plans = [
+    { id: 'iron', name: 'Ferro', scheduleType: 'fixed', time: '14:00', startDate: day, active: true },
+    { id: 'd', name: 'Vitamina D', scheduleType: 'routine', startDate: day, active: true },
+    { id: 'taken', name: 'Já tomado', scheduleType: 'fixed', time: '10:00', startDate: day, active: true },
+    { id: 'paused', name: 'Pausado', scheduleType: 'fixed', time: '11:00', startDate: day, active: false },
+    { id: 'late', name: 'Fora do ciclo', scheduleType: 'fixed', time: '23:00', startDate: day, active: true }
+  ];
+  const context = vm.createContext({
+    state: { medicationPlans: plans, medicationDoses: [{ id: Medications.doseId('taken', day) }] },
+    Medications,
+    currentRingStartMinutes: 7 * 60,
+    currentRingEndMinutes: 18 * 60,
+    minutesBetweenClock: (from, to) => (to - from + 1440) % 1440
+  });
+  vm.runInContext(app.slice(start, end), context);
+  const markers = context.pendingMedicationRingMarkers(day, 18 * 60);
+  assert.deepEqual(Array.from(markers, (marker) => `${marker.name}:${marker.time}`), ['Ferro:14:00', 'Vitamina D:18:00']);
+  assert.match(app, /showMedicationDetailCard\(plan, medicationMarker\.dataset\.medicationTime\)/);
+});
+
 test('tela e Apps Script preservam os fluxos de cadastro e registro', () => {
   const base = path.join(__dirname, '..', 'nap-pwa');
   const html = fs.readFileSync(path.join(base, 'index.html'), 'utf8');

@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261222.v1";
+const APP_VERSION = "20261222.v10";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -176,8 +176,10 @@ let backgroundPushReady = false;
 let remoteSchedulePromise = Promise.resolve();
 let currentRingStartMinutes = safeTimeToMinutes(state.dayStart || state.lastWake, 7 * 60);
 let currentRingEndMinutes = safeTimeToMinutes(state.bedtime, 19 * 60 + 30);
+let selectedCycleDay = null;
 
 const els = {
+  cycleDaySelector: document.querySelector("#cycleDaySelector"),
   nextWindow: document.querySelector("#nextWindow"),
   nextHint: document.querySelector("#nextHint"),
   daySegments: document.querySelector("#daySegments"),
@@ -186,12 +188,26 @@ const els = {
   dayCenterTime: document.querySelector("#dayCenterTime"),
   dayCenterLabel: document.querySelector("#dayCenterLabel"),
   dayCenterHint: document.querySelector("#dayCenterHint"),
+  todayDaySleep: document.querySelector("#todayDaySleep"),
+  todayNightSleep: document.querySelector("#todayNightSleep"),
+  todayTotalSleep: document.querySelector("#todayTotalSleep"),
   ringDayStart: document.querySelector("#ringDayStart"),
   ringDayEnd: document.querySelector("#ringDayEnd"),
   ringCaptions: document.querySelector("#ringCaptions"),
+  napForecastCard: document.querySelector("#napForecastCard"),
+  napForecastLabel: document.querySelector("#napForecastLabel"),
+  napForecastTime: document.querySelector("#napForecastTime"),
+  napForecastNote: document.querySelector("#napForecastNote"),
   appLoadingTitle: document.querySelector("#appLoadingTitle"),
   appLoadingText: document.querySelector("#appLoadingText"),
   syncSheetData: document.querySelector("#syncSheetData"),
+  assistantTopButton: document.querySelector("#assistantTopButton"),
+  assistantPopover: document.querySelector("#assistantPopover"),
+  stockAlertButton: document.querySelector("#stockAlertButton"),
+  stockAlertPopover: document.querySelector("#stockAlertPopover"),
+  stockExpiredAmount: document.querySelector("#stockExpiredAmount"),
+  stockQuickDiscard: document.querySelector("#stockQuickDiscard"),
+  stockQuickMessage: document.querySelector("#stockQuickMessage"),
   syncAlertDot: document.querySelector("#syncAlertDot"),
   syncCenterSheet: document.querySelector("#syncCenterSheet"),
   closeSyncCenter: document.querySelector("#closeSyncCenter"),
@@ -290,11 +306,7 @@ const els = {
   profileGeneralMood: document.querySelector("#profileGeneralMood"),
   profileAverageWindow: document.querySelector("#profileAverageWindow"),
   profileAssistantObservation: document.querySelector("#profileAssistantObservation"),
-  sleep24h: document.querySelector("#sleep24h"),
   napCount: document.querySelector("#napCount"),
-  nightSleep: document.querySelector("#nightSleep"),
-  daySleepGoal: document.querySelector("#daySleepGoal"),
-  nightSleepGoal: document.querySelector("#nightSleepGoal"),
   assistantInsight: document.querySelector("#assistantInsight"),
   adaptiveSleepSummary: document.querySelector("#adaptiveSleepSummary"),
   openSleepSignals: document.querySelector("#openSleepSignals"),
@@ -774,8 +786,17 @@ function repairDayStartIfItHidesTodayNaps() {
 
 function bindEvents() {
   if (els.syncSheetData) {
-    els.syncSheetData.addEventListener("click", () => toggleSyncCenter(true));
+    els.syncSheetData.addEventListener("click", () => { toggleTopPopover(null); toggleSyncCenter(true); });
   }
+  els.assistantTopButton?.addEventListener("click", () => toggleTopPopover("assistant"));
+  els.stockAlertButton?.addEventListener("click", () => toggleTopPopover("stock"));
+  document.querySelectorAll("[data-close-top-popover]").forEach((button) => button.addEventListener("click", () => toggleTopPopover(null)));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".top-action-buttons, .top-popover")) toggleTopPopover(null);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") toggleTopPopover(null);
+  });
   els.closeSyncCenter?.addEventListener("click", () => toggleSyncCenter(false));
   els.syncNowButton?.addEventListener("click", syncSheetDataManually);
   els.toggleAssistantDetails?.addEventListener("click", toggleAssistantCalculationDetails);
@@ -908,6 +929,19 @@ function bindEvents() {
   els.requestNotifications.addEventListener("click", requestNotificationPermission);
   els.clearHistory.addEventListener("click", clearHistory);
   els.dayMarkers.addEventListener("click", handleDayMarkerClick);
+  els.cycleDaySelector?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-cycle-day]");
+    if (!button) return;
+    selectedCycleDay = button.dataset.cycleDay === dateInputValue(new Date()) ? null : button.dataset.cycleDay;
+    hideNapDetailCard();
+    renderDayPlanner(calculatePrediction());
+  });
+  els.dayMarkers.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && event.target.closest(".day-marker-group.medication, .day-marker-group.medication-recorded")) {
+      event.preventDefault();
+      handleDayMarkerClick(event);
+    }
+  });
   els.napDetailCard.addEventListener("click", handleNapDetailCardClick);
   els.napDetailCard.addEventListener("input", updateNapDetailPreview);
   els.napDetailCard.addEventListener("change", updateNapDetailPreview);
@@ -959,6 +993,7 @@ function bindEvents() {
   els.stockPotsList?.addEventListener("pointerup", finishStockPotDrag);
   els.stockPotsList?.addEventListener("pointercancel", cancelStockPotDrag);
   els.discardExpiredStock?.addEventListener("click", discardExpiredStock);
+  els.stockQuickDiscard?.addEventListener("click", discardExpiredStock);
   els.openPumpingUse?.addEventListener("click", () => togglePumpingUsePanel(els.pumpingUsePanel.hidden));
   els.changePumpingUseTime?.addEventListener("click", togglePumpingUseTime);
   els.pumpingUseTime?.addEventListener("input", renderPumpingUseControls);
@@ -1101,6 +1136,17 @@ function bindEvents() {
     const tummyButton = event.target.closest("[data-delete-tummy]");
     if (tummyButton) removeTummyTimeRecord(tummyButton.dataset.deleteTummy);
   });
+}
+
+function toggleTopPopover(which) {
+  const assistant = els.assistantPopover;
+  const stock = els.stockAlertPopover;
+  const target = which === "assistant" ? assistant : which === "stock" ? stock : null;
+  const open = Boolean(target?.hidden);
+  if (assistant) assistant.hidden = !(open && target === assistant);
+  if (stock) stock.hidden = !(open && target === stock);
+  els.assistantTopButton?.setAttribute("aria-expanded", String(Boolean(assistant && !assistant.hidden)));
+  els.stockAlertButton?.setAttribute("aria-expanded", String(Boolean(stock && !stock.hidden)));
 }
 
 async function fetchSheetJson(url, timeoutMs = SHEET_READ_TIMEOUT_MS) {
@@ -2450,6 +2496,7 @@ function render() {
   renderLastMealDock();
   renderPumping();
   renderTimer();
+  renderTodaySleepSummary();
   renderInsights(prediction);
   renderHistory();
   renderSleepDiary();
@@ -2483,7 +2530,24 @@ function renderLiveTick() {
   renderLastMealDock();
   renderPumping();
   renderTimer();
+  renderTodaySleepSummary();
   renderInsights(prediction);
+}
+
+function renderTodaySleepSummary() {
+  if (!els.todayDaySleep || !els.todayNightSleep || !els.todayTotalSleep) return;
+  const today = dateInputValue(new Date());
+  const dayMinutes = napsToday().reduce((sum, nap) => sum + safeDuration(nap), 0)
+    + (state.activeNapStart ? activeNapElapsedMinutes(new Date(state.activeNapStart)) : 0);
+  const completedNightMinutes = reportNightsForDay(today)
+    .reduce((sum, night) => sum + nightDuration(night), 0);
+  const activeNightMinutes = state.activeNightStart
+    ? activeNightSleepMinutesUntil(new Date(state.activeNightStart), new Date(), activeNightAwakeningsUntil(new Date()))
+    : 0;
+  const nightMinutes = completedNightMinutes + activeNightMinutes;
+  els.todayDaySleep.textContent = formatDuration(dayMinutes);
+  els.todayNightSleep.textContent = formatDuration(nightMinutes);
+  els.todayTotalSleep.textContent = formatDuration(dayMinutes + nightMinutes);
 }
 
 function renderLoadingState() {
@@ -2728,15 +2792,16 @@ function renderPumping() {
   const expired = stockInventoryAt().expiredMl;
   const formatSessions = (count) => count ? `${count} registro${count === 1 ? "" : "s"}` : "Nenhum registro";
 
-  els.pumpingHomeCard.hidden = !active && !expired;
-  els.pumpingHomeCard.classList.toggle("only-warning", !active && Boolean(expired));
-  els.pumpingHomeAlert.hidden = !expired;
-  els.pumpingHomeAlert.textContent = expired ? `${Math.round(expired)} ml vencidos precisam ser descartados.` : "";
+  els.pumpingHomeCard.hidden = !active;
+  els.pumpingHomeAlert.hidden = true;
+  els.pumpingHomeAlert.textContent = "";
+  els.stockAlertButton.classList.toggle("is-expired", Boolean(expired));
+  els.stockAlertButton.setAttribute("aria-label", expired ? `Estoque de leite: ${Math.round(expired)} ml vencidos` : "Estoque de leite: nenhum vencido");
+  els.stockExpiredAmount.textContent = expired ? `${Math.round(expired)} ml vencidos precisam ser descartados.` : "Nenhum leite vencido.";
+  els.stockQuickDiscard.hidden = !expired;
   if (active) {
     els.pumpingHomeSummary.textContent = `${Math.round(plan.usableAtTargetMl)} de ${Math.round(plan.targetMl)} ml válidos na data · faltam ${Math.round(plan.remainingMl)} ml`;
     els.pumpingHomeProgress.style.width = `${plan.progressPercent}%`;
-  } else if (expired) {
-    els.pumpingHomeSummary.textContent = "Há leite vencido no estoque";
   }
   els.pumpingStoredMl.textContent = String(Math.round(active ? plan.usableAtTargetMl : plan.storedMl));
   els.pumpingTotalTarget.textContent = active ? `de ${Math.round(plan.targetMl)} ml válidos na data` : "ml disponíveis";
@@ -3002,6 +3067,8 @@ async function discardExpiredStock() {
   if (stockDiscardInFlight) return;
   stockDiscardInFlight = true;
   els.discardExpiredStock.disabled = true;
+  els.stockQuickDiscard.disabled = true;
+  els.stockQuickMessage.textContent = "";
   try {
     if (SHEETS_WEB_APP_URL) await loadPumpingsFromSheet({ deferRender: true });
     const expiredPots = stockInventoryAt().pots.filter((pot) => pot.expired && !pot.discarded && pot.remainingMl > 0);
@@ -3009,6 +3076,7 @@ async function discardExpiredStock() {
     if (!amountMl) {
       render();
       els.stockPotsMessage.textContent = "Não há leite vencido para descartar.";
+      els.stockQuickMessage.textContent = els.stockPotsMessage.textContent;
       return;
     }
     if (!window.confirm(`Descartar todos os ${expiredPots.length} potes vencidos (${amountMl} ml)? Eles sairão da lista, mas as ordenhas continuarão no histórico.`)) return;
@@ -3025,11 +3093,14 @@ async function discardExpiredStock() {
     await syncPumpingDiscardToSheet(record);
     const synced = state.pumpingDiscards.find((item) => item.id === record.id)?.synced;
     els.stockPotsMessage.textContent = `${amountMl} ml vencidos descartados.${synced ? "" : " Salvo neste aparelho; sincronização pendente."}`;
+    els.stockQuickMessage.textContent = els.stockPotsMessage.textContent;
   } catch (error) {
     els.stockPotsMessage.textContent = `Não consegui descartar agora: ${error.message}`;
+    els.stockQuickMessage.textContent = els.stockPotsMessage.textContent;
   } finally {
     stockDiscardInFlight = false;
     els.discardExpiredStock.disabled = false;
+    els.stockQuickDiscard.disabled = false;
   }
 }
 
@@ -3203,6 +3274,12 @@ function renderMealNutrition() {
 }
 
 function renderDayPlanner(prediction) {
+  renderCycleDaySelector();
+  if (selectedCycleDay) {
+    renderHistoricalDayPlanner(selectedCycleDay);
+    return;
+  }
+  els.dayNowHand.style.display = "";
   if (state.activeNightStart) {
     renderNightPlanner();
     return;
@@ -3220,6 +3297,7 @@ function renderDayPlanner(prediction) {
   currentRingEndMinutes = night.start;
   const plannedNaps = plannedNapMarkers(prediction, today, night)
     .filter((nap) => !plannedNapOverlapsCompleted(nap, ringNaps));
+  const medications = pendingMedicationRingMarkers(dateInputValue(new Date()), night.start);
 
   els.daySegments.innerHTML = "";
   const markers = [
@@ -3252,7 +3330,10 @@ function renderDayPlanner(prediction) {
       at: ringMarkerMinute(new Date(item.at)),
       id: tummyTimeIdentity(item)
     })),
-    ...plannedNaps.map((nap) => ({ type: "next", at: nap.target, label: minutesToTime(nap.target), startAt: nap.start, endAt: nap.end, startLabel: minutesToTime(nap.start), endLabel: minutesToTime(nap.end) })),
+    ...plannedNaps.slice(0, 2).map((nap, index) => ({ type: "next", at: nap.target,
+      index: today.length + (state.activeNapStart ? 1 : 0) + index + 1, startLabel: minutesToTime(nap.start),
+      endLabel: minutesToTime(nap.end) })),
+    ...medications,
     { type: "day-end", at: night.start, label: minutesToTime(night.start) }
   ];
 
@@ -3266,6 +3347,7 @@ function renderDayPlanner(prediction) {
   els.dayNowHand.setAttribute("y2", String(nowPoint.y));
   renderRingCenter(prediction, today);
   renderRingDayLabels(night);
+  renderNapForecast(plannedNaps, today.length + (state.activeNapStart ? 1 : 0));
   if (els.bedtimeSuggestion) {
     els.bedtimeSuggestion.textContent = minutesToTime(night.start);
   }
@@ -3278,7 +3360,75 @@ function renderDayPlanner(prediction) {
   }
 }
 
+function renderCycleDaySelector() {
+  if (!els.cycleDaySelector) return;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const selected = selectedCycleDay || dateInputValue(today);
+  els.cycleDaySelector.innerHTML = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(today);
+    day.setDate(day.getDate() - 6 + index);
+    const key = dateInputValue(day);
+    const weekday = day.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+    const label = day.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+    return `<button type="button" data-cycle-day="${key}" aria-label="${label}" aria-pressed="${key === selected}"><span>${weekday}</span><strong>${day.getDate()}</strong></button>`;
+  }).join("");
+}
+
+function renderHistoricalDayPlanner(dayKey) {
+  const day = parseDateInputValue(dayKey);
+  if (!day) return;
+  const nextDay = new Date(day);
+  nextDay.setDate(nextDay.getDate() + 1);
+  const dayEnd = nextDay.getTime();
+  const wakeNight = state.nights
+    .filter((night) => { const end = new Date(night.end); return end >= day && end < nextDay; })
+    .sort((a, b) => new Date(b.end) - new Date(a.end))[0];
+  const bedtimeNight = state.nights
+    .filter((night) => { const start = new Date(night.start); return start >= day && start < nextDay; })
+    .sort((a, b) => new Date(a.start) - new Date(b.start))[0];
+  const startAt = wakeNight ? new Date(wakeNight.end).getTime() : day.getTime();
+  const endAt = bedtimeNight ? new Date(bedtimeNight.start).getTime() : dayEnd - 60000;
+  const withinCycle = (record, field = "at") => {
+    const at = new Date(record[field]).getTime();
+    return Number.isFinite(at) && at >= startAt && at <= endAt;
+  };
+  const naps = state.naps.filter((nap) => withinCycle(nap, "start"))
+    .sort((a, b) => new Date(a.start) - new Date(b.start));
+  const feedings = state.feedings.filter((item) => withinCycle(item));
+  const meals = (state.meals || []).filter((item) => withinCycle(item));
+  const pumpings = (state.pumpings || []).filter((item) => withinCycle(item));
+  const tummyTimes = (state.tummyTimes || []).filter((item) => withinCycle(item));
+  const doses = (state.medicationDoses || []).filter((item) => withinCycle(item));
+  currentRingStartMinutes = wakeNight ? dateToDayMinutes(new Date(wakeNight.end)) : 0;
+  currentRingEndMinutes = bedtimeNight ? dateToDayMinutes(new Date(bedtimeNight.start)) : 23 * 60 + 59;
+  const markers = [
+    ...(wakeNight ? [{ type: "day-start", at: currentRingStartMinutes, label: minutesToTime(currentRingStartMinutes) }] : []),
+    ...naps.map((nap, index) => ({ type: "nap", at: dateToDayMinutes(new Date(nap.start)), id: napIdentity(nap), index: index + 1 })),
+    ...feedings.map((item) => ({ type: "feed", at: dateToDayMinutes(new Date(item.at)), id: feedingIdentity(item) })),
+    ...meals.map((item) => ({ type: "meal", at: dateToDayMinutes(new Date(item.at)), id: item.id })),
+    ...pumpings.map((item) => ({ type: "pumping", at: dateToDayMinutes(new Date(item.at)), id: pumpingIdentity(item) })),
+    ...tummyTimes.map((item) => ({ type: "tummy", at: dateToDayMinutes(new Date(item.at)), id: tummyTimeIdentity(item) })),
+    ...doses.map((item) => ({ type: "medication-recorded", at: dateToDayMinutes(new Date(item.at)), id: item.id, name: item.name || "Medicamento", time: timeLabel(new Date(item.at)) })),
+    ...(bedtimeNight ? [{ type: "day-end", at: currentRingEndMinutes, label: minutesToTime(currentRingEndMinutes) }] : [])
+  ];
+  els.daySegments.innerHTML = naps.map((nap) => arcPath(dateToDayMinutes(new Date(nap.start)), dateToDayMinutes(new Date(nap.end)), "nap")).join("");
+  els.dayMarkers.innerHTML = layoutRingMarkers(markers).map(markerSvg).join("");
+  els.dayNowHand.style.display = "none";
+  els.dayCenterLabel.textContent = day.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+  els.dayCenterTime.textContent = naps.length ? `${naps.length} ${naps.length === 1 ? "soneca" : "sonecas"}` : "Sem sonecas";
+  els.dayCenterHint.textContent = naps.length ? `${formatDuration(naps.reduce((sum, nap) => sum + safeDuration(nap), 0))} de sono diurno`
+    : markers.length ? "Outros registros desse dia no ciclo" : "Sem registros no ciclo";
+  els.ringDayStart.querySelector("strong").textContent = wakeNight ? minutesToTime(currentRingStartMinutes) : "--:--";
+  els.ringDayEnd.querySelector("strong").textContent = bedtimeNight ? minutesToTime(currentRingEndMinutes) : "--:--";
+  els.ringDayEnd.removeAttribute("title");
+  if (els.napForecastCard) els.napForecastCard.hidden = true;
+  if (els.ringCaptions) els.ringCaptions.innerHTML = "";
+  if (els.dayLegend) els.dayLegend.innerHTML = "";
+}
+
 function renderNightPlanner() {
+  if (els.napForecastCard) els.napForecastCard.hidden = true;
   const startedAt = new Date(state.activeNightStart);
   const now = new Date();
   if (Number.isNaN(startedAt.getTime())) return;
@@ -3334,6 +3484,16 @@ function renderNightPlanner() {
   if (els.dayLegend) els.dayLegend.innerHTML = "";
 }
 
+function renderNapForecast(plannedNaps, completedCount) {
+  if (!els.napForecastCard || !els.napForecastLabel || !els.napForecastTime || !els.napForecastNote) return;
+  const next = plannedNaps[0];
+  els.napForecastCard.hidden = !next;
+  if (!next) return;
+  els.napForecastLabel.textContent = `${ordinalFeminine(completedCount + 1)} soneca`;
+  els.napForecastTime.textContent = `${minutesToTime(next.start)}–${minutesToTime(next.end)}`;
+  els.napForecastNote.textContent = state.activeNapStart ? "Após acordar, recalcula" : "Janela provável";
+}
+
 function renderNightRingCenter(startedAt, now, awakenings, feedings = []) {
 
   if (state.activeNightAwakeStart) {
@@ -3367,14 +3527,29 @@ function renderNightRingLabels(startedAt, now) {
 function handleDayMarkerClick(event) {
   const dayEndMarker = event.target.closest(".day-marker-group.day-end");
   if (dayEndMarker) {
-    showNightDetailCard();
+    if (selectedCycleDay) showHistoricalNightDetailCard(selectedCycleDay);
+    else showNightDetailCard();
+    return;
+  }
+
+  const recordedMedicationMarker = event.target.closest(".day-marker-group.medication-recorded[data-medication-dose-id]");
+  if (recordedMedicationMarker) {
+    const dose = state.medicationDoses.find((item) => item.id === recordedMedicationMarker.dataset.medicationDoseId);
+    if (dose) showRecordedMedicationDetailCard(dose);
+    return;
+  }
+
+  const medicationMarker = event.target.closest(".day-marker-group.medication[data-medication-id]");
+  if (medicationMarker) {
+    const plan = state.medicationPlans.find((item) => item.id === medicationMarker.dataset.medicationId);
+    if (plan) showMedicationDetailCard(plan, medicationMarker.dataset.medicationTime);
     return;
   }
 
   const marker = event.target.closest(".day-marker-group.nap[data-nap-id]");
   const feedMarker = event.target.closest(".day-marker-group.feed[data-feeding-id]");
   if (feedMarker) {
-    const feeding = [...feedingsToday(), ...feedingsInActiveNight()].find((item) => feedingIdentity(item) === feedMarker.dataset.feedingId);
+    const feeding = state.feedings.find((item) => feedingIdentity(item) === feedMarker.dataset.feedingId);
     if (feeding) {
       showFeedingDetailCard(feeding);
       return;
@@ -3383,7 +3558,7 @@ function handleDayMarkerClick(event) {
 
   const mealMarker = event.target.closest(".day-marker-group.meal[data-meal-id]");
   if (mealMarker) {
-    const meal = [...mealsToday(), ...mealsInActiveNight()].find((item) => item.id === mealMarker.dataset.mealId);
+    const meal = state.meals.find((item) => item.id === mealMarker.dataset.mealId);
     if (meal) {
       showMealDetailCard(meal);
       return;
@@ -3392,7 +3567,7 @@ function handleDayMarkerClick(event) {
 
   const pumpingMarker = event.target.closest(".day-marker-group.pumping[data-pumping-id]");
   if (pumpingMarker) {
-    const record = [...pumpingsToday(), ...pumpingsInActiveNight()].find((item) => pumpingIdentity(item) === pumpingMarker.dataset.pumpingId);
+    const record = state.pumpings.find((item) => pumpingIdentity(item) === pumpingMarker.dataset.pumpingId);
     if (record) {
       showPumpingDetailCard(record);
       return;
@@ -3401,7 +3576,7 @@ function handleDayMarkerClick(event) {
 
   const tummyMarker = event.target.closest(".day-marker-group.tummy[data-tummy-id]");
   if (tummyMarker) {
-    const tummyTime = tummyTimesToday().find((item) => tummyTimeIdentity(item) === tummyMarker.dataset.tummyId);
+    const tummyTime = state.tummyTimes.find((item) => tummyTimeIdentity(item) === tummyMarker.dataset.tummyId);
     if (tummyTime) {
       showTummyTimeDetailCard(tummyTime);
       return;
@@ -3413,13 +3588,14 @@ function handleDayMarkerClick(event) {
     return;
   }
 
-  const nap = napsToday().find((item) => napIdentity(item) === marker.dataset.napId);
+  const nap = state.naps.find((item) => napIdentity(item) === marker.dataset.napId);
   if (!nap) {
     hideNapDetailCard();
     return;
   }
 
-  showNapDetailCard(nap, Number(marker.dataset.napIndex || 0));
+  if (selectedCycleDay) showHistoricalNapDetailCard(nap, Number(marker.dataset.napIndex || 0));
+  else showNapDetailCard(nap, Number(marker.dataset.napIndex || 0));
 }
 
 async function handleNapDetailCardClick(event) {
@@ -3476,6 +3652,17 @@ function showNapDetailCard(nap, index) {
       <i class="fa-solid fa-play"></i>
       ${state.activeNapStart ? "Juntar à soneca ativa" : "Continuar timer"}
     </button>
+  `;
+  els.napDetailCard.hidden = false;
+}
+
+function showHistoricalNapDetailCard(nap, index) {
+  if (!els.napDetailCard) return;
+  els.napDetailCard.innerHTML = `
+    <button class="nap-detail-close" type="button" data-close-nap-detail aria-label="Fechar">×</button>
+    <span>${index ? `${ordinalFeminine(index)} soneca` : "Soneca"}</span>
+    <strong>${timeLabel(new Date(nap.start))}–${timeLabel(new Date(nap.end))}</strong>
+    <small>Duração: ${formatDuration(safeDuration(nap))}</small>
   `;
   els.napDetailCard.hidden = false;
 }
@@ -3686,6 +3873,42 @@ function showNightDetailCard() {
     <strong>Começar rotina: ${minutesToTime(suggested.start)}</strong>
     <small>Alvo para dormir: ${minutesToTime(suggested.sleepTime)}</small>
     <small>${suggested.reason}</small>
+  `;
+  els.napDetailCard.hidden = false;
+}
+
+function showHistoricalNightDetailCard(dayKey) {
+  if (!els.napDetailCard) return;
+  const night = state.nights.find((item) => dateInputValue(new Date(item.start)) === dayKey);
+  if (!night) return;
+  els.napDetailCard.innerHTML = `
+    <button class="nap-detail-close" type="button" data-close-nap-detail aria-label="Fechar">×</button>
+    <span>Sono noturno registrado</span>
+    <strong>Início: ${timeLabel(new Date(night.start))}</strong>
+    <small>Fim: ${timeLabel(new Date(night.end))} · sono efetivo ${formatDuration(nightDuration(night))}</small>
+  `;
+  els.napDetailCard.hidden = false;
+}
+
+function showMedicationDetailCard(plan, scheduledTime) {
+  if (!els.napDetailCard) return;
+  els.napDetailCard.innerHTML = `
+    <button class="nap-detail-close" type="button" data-close-nap-detail aria-label="Fechar">×</button>
+    <span>Medicamento previsto</span>
+    <strong>${escapeHtml(plan.name)} · ${escapeHtml(scheduledTime)}</strong>
+    ${plan.amount ? `<small>${escapeHtml(plan.amount)}</small>` : ""}
+    <small>${plan.scheduleType === "routine" ? "No início previsto da rotina noturna; o horário pode mudar." : "Horário cadastrado para hoje."}</small>
+  `;
+  els.napDetailCard.hidden = false;
+}
+
+function showRecordedMedicationDetailCard(dose) {
+  if (!els.napDetailCard) return;
+  els.napDetailCard.innerHTML = `
+    <button class="nap-detail-close" type="button" data-close-nap-detail aria-label="Fechar">×</button>
+    <span>Medicamento registrado</span>
+    <strong>${escapeHtml(dose.name || "Medicamento")} · ${timeLabel(new Date(dose.at))}</strong>
+    ${dose.amount ? `<small>${escapeHtml(dose.amount)}</small>` : ""}
   `;
   els.napDetailCard.hidden = false;
 }
@@ -3948,7 +4171,9 @@ function layoutRingMarkers(markers) {
     placed.push(marker);
     return {
       ...marker,
-      trackRadius: radiusByCollision[Math.min(nearbyCount, radiusByCollision.length - 1)]
+      trackRadius: marker.type === "medication" && clockDistance(marker.at, currentRingEndMinutes) <= 10
+        ? [74, 110, 66, 118][Math.min(nearbyCount, 3)]
+        : radiusByCollision[Math.min(nearbyCount, radiusByCollision.length - 1)]
     };
   });
 }
@@ -4280,15 +4505,7 @@ function renderInsights(prediction) {
   const daySleep = dayNapSleepMinutes();
   const nightSleep = nightSleepInLast24Hours();
   const goals = sleepGoalsForAge(currentBabyAgeMonths());
-  els.sleep24h.textContent = formatDuration(daySleep);
   els.napCount.textContent = String(napsToday().length);
-  els.nightSleep.textContent = formatDuration(nightSleep);
-  if (els.daySleepGoal) {
-    els.daySleepGoal.textContent = `${babyDisplayName()} fez ${formatDuration(daySleep)}`;
-  }
-  if (els.nightSleepGoal) {
-    els.nightSleepGoal.textContent = `${babyDisplayName()} fez ${formatDuration(nightSleep)}`;
-  }
   if (els.assistantInsight) {
     renderAssistantInsight(assistantSuggestion(prediction, daySleep, nightSleep, goals), prediction);
     renderAssistantCalculationDetails(prediction, daySleep, nightSleep, goals);
@@ -9257,11 +9474,22 @@ function markerSvg(marker) {
   if (marker.type === "next") {
     return `
       <g class="day-marker-group next" transform="translate(${point.x} ${point.y})">
+        <title>${marker.index}ª soneca prevista: ${marker.startLabel}–${marker.endLabel}</title>
+        <circle class="marker-orb" cx="0" cy="0" r="${markerRadius}"></circle>
+        <text class="marker-icon" x="0" y="1" text-anchor="middle">${icon}</text>
+        <circle class="next-marker-number-bg" cx="7" cy="-7" r="4.6"></circle>
+        <text class="next-marker-number" x="7" y="-7" text-anchor="middle">${marker.index}</text>
+      </g>
+    `;
+  }
+
+  if (marker.type === "medication" || marker.type === "medication-recorded") {
+    return `
+      <g class="day-marker-group ${marker.type}" ${markerAttributes(marker)} transform="translate(${point.x} ${point.y})">
+        <title>${escapeHtml(marker.name)}: ${marker.type === "medication" ? "previsto para" : "registrado às"} ${escapeHtml(marker.time)}</title>
         <circle class="marker-orb" cx="0" cy="0" r="${markerRadius}"></circle>
         <text class="marker-icon" x="0" y="1" text-anchor="middle">${icon}</text>
       </g>
-      ${markerTimeText(marker.startLabel, marker.startAt, "next")}
-      ${markerTimeText(marker.endLabel, marker.endAt, "next")}
     `;
   }
 
@@ -9287,6 +9515,12 @@ function markerSvg(marker) {
 function markerAttributes(marker) {
   if (!marker.id) return "";
   if (marker.type === "awake") return "";
+  if (marker.type === "medication") {
+    return `data-medication-id="${escapeHtml(marker.id)}" data-medication-time="${escapeHtml(marker.time)}" role="button" tabindex="0" aria-label="${escapeHtml(marker.name)} previsto para ${escapeHtml(marker.time)}"`;
+  }
+  if (marker.type === "medication-recorded") {
+    return `data-medication-dose-id="${escapeHtml(marker.id)}" role="button" tabindex="0" aria-label="${escapeHtml(marker.name)} registrado às ${escapeHtml(marker.time)}"`;
+  }
   if (marker.type === "feed") {
     return `data-feeding-id="${marker.id}" role="button" tabindex="0"`;
   }
@@ -9330,6 +9564,8 @@ function markerIconFa(type) {
     meal: "\ue4c6",
     pumping: "\uf043",
     tummy: "\ue59d",
+    medication: "\uf484",
+    "medication-recorded": "\uf484",
     awake: "\uf186",
     "day-start": "\uf6c4",
     "day-end": "\uf6c3"
@@ -10113,7 +10349,10 @@ function closeAllSheets(exceptSheet = null) {
 
 function setSheetOpen(sheet, open) {
   if (!sheet) return;
-  if (open) closeAllSheets(sheet);
+  if (open) {
+    toggleTopPopover(null);
+    closeAllSheets(sheet);
+  }
   sheet.setAttribute("aria-hidden", open ? "false" : "true");
   updateSheetOpenState();
 }
@@ -10925,6 +11164,20 @@ function medicationScheduleFor(plan, day = dateInputValue(new Date())) {
   return Medications.scheduledAt(plan, day, medicationRoutineMinutes());
 }
 
+function pendingMedicationRingMarkers(day, routineMinutes) {
+  const span = minutesBetweenClock(currentRingStartMinutes, currentRingEndMinutes);
+  const ringSpan = span < 60 ? 24 * 60 : span;
+  return (state.medicationPlans || []).flatMap((plan) => {
+    if ((state.medicationDoses || []).some((dose) => dose.id === Medications.doseId(plan.id, day))) return [];
+    const scheduled = Medications.scheduledAt(plan, day, routineMinutes);
+    if (!scheduled) return [];
+    const time = scheduled.slice(11, 16);
+    const at = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+    if (minutesBetweenClock(currentRingStartMinutes, at) > ringSpan) return [];
+    return [{ type: "medication", at, id: plan.id, name: plan.name, time }];
+  });
+}
+
 function renderMedications() {
   if (!els.medicationToday) return;
   const today = dateInputValue(new Date());
@@ -10973,6 +11226,7 @@ function saveMedicationPlan(event) {
   resetMedicationForm();
   els.medicationFormDetails.open = false;
   renderMedications();
+  renderDayPlanner(calculatePrediction());
   scheduleCurrentNotifications();
   syncMedicationsToSheet();
   els.medicationMessage.textContent = "Lembrete salvo. A quantidade não é calculada pelo app.";
@@ -11006,6 +11260,7 @@ function handleMedicationAction(event) {
     plan.synced = false;
     saveState();
     renderMedications();
+    renderDayPlanner(calculatePrediction());
     scheduleCurrentNotifications();
     syncMedicationsToSheet();
     return;
@@ -11017,6 +11272,7 @@ function handleMedicationAction(event) {
   state.medicationDoses.unshift({ id, planId: plan.id, name: plan.name, amount: plan.amount, at: at.toISOString(), synced: false });
   saveState();
   renderMedications();
+  renderDayPlanner(calculatePrediction());
   scheduleCurrentNotifications();
   syncMedicationsToSheet();
   els.medicationMessage.textContent = `${plan.name}: dose registrada às ${timeLabel(at)}.`;
@@ -11838,7 +12094,9 @@ function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function clamp(value, min, max) {

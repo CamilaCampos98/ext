@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#111a3d">
+    <meta name="theme-color" content="#322543">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Soneca">
@@ -14,6 +14,7 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
     <link rel="stylesheet" href="styles.css?v=20261222.v1">
+    <link rel="stylesheet" href="theme-lilac.css?v=20261222.v10">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -22,10 +23,34 @@
       <span id="appLoadingText">Buscando sonecas, mamadas e timer ativo...</span>
     </div>
     <div class="app-shell">
-      <button class="sheet-sync-button" id="syncSheetData" type="button" aria-label="Abrir central de sincronização" title="Central de sincronização">
-        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
-        <span class="sync-alert-dot" id="syncAlertDot" hidden></span>
-      </button>
+      <div class="top-action-buttons">
+        <button class="top-action-button" id="stockAlertButton" type="button" aria-label="Estoque de leite" aria-controls="stockAlertPopover" aria-expanded="false" title="Estoque de leite"><i class="fa-solid fa-droplet" aria-hidden="true"></i></button>
+        <button class="top-action-button" id="assistantTopButton" type="button" aria-label="Abrir assistente" aria-controls="assistantPopover" aria-expanded="false" title="Assistente"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button>
+        <button class="sheet-sync-button" id="syncSheetData" type="button" aria-label="Abrir central de sincronização" title="Central de sincronização">
+          <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+          <span class="sync-alert-dot" id="syncAlertDot" hidden></span>
+        </button>
+      </div>
+      <div class="top-popover stock-alert-popover" id="stockAlertPopover" role="dialog" aria-label="Estoque de leite vencido" hidden>
+        <button class="top-popover-close" type="button" data-close-top-popover aria-label="Fechar">×</button>
+        <span>Estoque de leite</span>
+        <strong id="stockExpiredAmount">Nenhum leite vencido.</strong>
+        <button class="stock-quick-discard" id="stockQuickDiscard" type="button" hidden>Descartar leite vencido</button>
+        <small id="stockQuickMessage" role="status"></small>
+      </div>
+      <div class="top-popover assistant-popover" id="assistantPopover" role="dialog" aria-label="Assistente de sono" hidden>
+        <button class="top-popover-close" type="button" data-close-top-popover aria-label="Fechar">×</button>
+        <div class="home-assistant-card">
+          <span>Assistente</span>
+          <p id="assistantInsight">Registre as sonecas para receber uma sugestão da rotina.</p>
+          <div class="adaptive-sleep-summary" id="adaptiveSleepSummary" aria-live="polite"></div>
+          <button class="sleep-signals-open" id="openSleepSignals" type="button">😴 Estou percebendo sinais de sono</button>
+          <button class="assistant-details-toggle" id="toggleAssistantDetails" type="button" aria-expanded="false" aria-controls="assistantDetails">
+            <span>Como calculei</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </button>
+          <div class="assistant-details" id="assistantDetails" hidden></div>
+        </div>
+      </div>
       <header class="topbar">
         <div>
           <p class="eyebrow">Soneca</p>
@@ -35,19 +60,7 @@
 
       <main>
         <section class="hero sleep-dashboard">
-          <div class="home-assistant-card">
-            <span>Assistente</span>
-            <p id="assistantInsight">Registre as sonecas para receber uma sugestão da rotina.</p>
-            <div class="adaptive-sleep-summary" id="adaptiveSleepSummary" aria-live="polite"></div>
-            <button class="sleep-signals-open" id="openSleepSignals" type="button">😴 Estou percebendo sinais de sono</button>
-            <footer class="app-version-footer" aria-label="Informações da versão">
-              <span class="app-version-badge" id="appVersion">20261012.v1</span>
-            </footer>
-            <button class="assistant-details-toggle" id="toggleAssistantDetails" type="button" aria-expanded="false" aria-controls="assistantDetails">
-              <span>Como calculei</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-            </button>
-            <div class="assistant-details" id="assistantDetails" hidden></div>
-          </div>
+          <nav class="cycle-day-selector" id="cycleDaySelector" aria-label="Dias do ciclo"></nav>
           <div class="day-ring-wrap">
             <svg class="day-ring" viewBox="0 0 240 240" aria-label="Linha do tempo circular das sonecas do dia" role="img">
               <path class="day-ring-track" d="M 54.95 185.05 A 92 92 0 1 1 185.05 185.05"></path>
@@ -72,6 +85,19 @@
             </div>
             <div class="ring-caption-row" id="ringCaptions"></div>
           </div>
+          <div class="nap-forecast-compact" id="napForecastCard" role="status" aria-live="polite" hidden>
+            <span class="nap-forecast-symbol" aria-hidden="true"><i class="fa-solid fa-cloud"></i></span>
+            <span class="nap-forecast-compact-copy"><small id="napForecastLabel">Próxima soneca</small><strong id="napForecastTime">—</strong></span>
+            <span class="nap-forecast-compact-note" id="napForecastNote">Janela provável</span>
+          </div>
+          <section class="today-sleep-summary" aria-labelledby="todaySleepSummaryTitle">
+            <h2 id="todaySleepSummaryTitle">Resumo de hoje</h2>
+            <div class="today-sleep-summary-grid">
+              <div><span aria-hidden="true">☁</span><small>Sono diurno</small><strong id="todayDaySleep">—</strong></div>
+              <div><span aria-hidden="true">☾</span><small>Sono noturno</small><strong id="todayNightSleep">—</strong></div>
+              <div><span aria-hidden="true">✦</span><small>Sono total</small><strong id="todayTotalSleep">—</strong></div>
+            </div>
+          </section>
           <button class="last-feeding-dock" id="lastFeedingDock" type="button" aria-label="Registrar ou consultar última mamada">
             <span class="last-feeding-icon" aria-hidden="true"><i class="fa-solid fa-person-breastfeeding"></i></span>
             <span class="last-feeding-copy">
@@ -268,16 +294,8 @@
               <strong id="wakeWindowUsed">-</strong>
             </div>
             <div>
-              <span>Sono diurno</span>
-              <strong id="sleep24h">0h</strong>
-            </div>
-            <div>
               <span>Sonecas hoje</span>
               <strong id="napCount">0</strong>
-            </div>
-            <div>
-              <span>Última noite</span>
-              <strong id="nightSleep">0h</strong>
             </div>
             <div>
               <span>Tempo acordada</span>
@@ -296,16 +314,6 @@
             <span>Observacao</span>
             <strong id="profileAssistantObservation">Sem padrao claro ainda.</strong>
           </div>
-          <div class="goals-card">
-            <div class="goal-row">
-              <span>Sono diurno</span>
-              <strong id="daySleepGoal">Bebê fez 0h</strong>
-            </div>
-            <div class="goal-row">
-              <span>Sono noturno</span>
-              <strong id="nightSleepGoal">Bebê fez 0h</strong>
-            </div>
-          </div>
           <div class="notice-card" id="notificationHelp">
             <strong>Status dos avisos</strong>
             <span class="notification-help-status" id="notificationHelpStatus" role="status">Avisos desligados</span>
@@ -314,6 +322,9 @@
           </div>
         </section>
 
+        <footer class="app-version-footer main-version-footer" aria-label="Informações da versão">
+          <span class="app-version-badge" id="appVersion">20261222.v10</span>
+        </footer>
       </main>
 
       <nav class="bottom-nav" aria-label="Ações principais">
@@ -382,7 +393,7 @@
         <div class="app-update-card">
           <div>
             <span>Versão instalada</span>
-            <strong id="installedAppVersion">20261012.v1</strong>
+            <strong id="installedAppVersion">20261222.v10</strong>
           </div>
           <p id="appUpdateStatus">Verificando atualização...</p>
           <div class="app-update-actions">
@@ -978,6 +989,6 @@
     <script src="meal-schedule.js?v=20261207.v1" defer></script>
     <script src="adaptive-sleep.js?v=20261207.v4" defer></script>
     <script src="medications.js?v=20261222.v1" defer></script>
-    <script src="app.js?v=20261222.v1" defer></script>
+    <script src="app.js?v=20261222.v10" defer></script>
   </body>
 </html>
