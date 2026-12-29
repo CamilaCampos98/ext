@@ -37,4 +37,5 @@ test('manifesto oferece ícones PNG e tela inicial usa a área segura', () => {
   assert.equal(manifest.background_color, '#1b1830');
   assert.match(theme, /\.app-shell > main\s*\{\s*padding-bottom:\s*calc\(106px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(theme, /\.bottom-nav\s*\{[^}]*position:\s*absolute;[^}]*background:\s*rgba\(57, 43, 77, \.48\)/s);
+  assert.match(theme, /@media \(max-width: 560px\)\s*\{\s*\.app-shell\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*padding-bottom:\s*0;/s);
 });

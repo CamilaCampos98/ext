@@ -607,6 +607,13 @@ input[type="radio"] { accent-color: #c79bf2; }
 .report-bar-diaper { background: #e4c6f5; }
 
 @media (max-width: 560px) {
+  .app-shell {
+    position: fixed;
+    inset: 0;
+    height: auto;
+    min-height: 0;
+    padding-bottom: 0;
+  }
   .app-shell > main { padding-bottom: calc(106px + env(safe-area-inset-bottom)); }
   .bottom-nav {
     position: absolute;
