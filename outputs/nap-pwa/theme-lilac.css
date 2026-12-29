@@ -31,9 +31,10 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   background:
+    linear-gradient(180deg, transparent 82%, #1b1830 100%),
     radial-gradient(ellipse at 50% -12%, rgba(185, 145, 220, .48), transparent 48%),
     radial-gradient(ellipse at 85% 53%, rgba(126, 89, 174, .2), transparent 48%),
-    linear-gradient(175deg, #352b4a 0%, #241d39 48%, #1b1830 100%);
+    linear-gradient(180deg, #352b4a 0%, #241d39 48%, #1b1830 100%);
   background-color: #1b1830;
 }
 
@@ -47,7 +48,7 @@ body::before {
 }
 
 body::after {
-  background: linear-gradient(180deg, transparent 72%, rgba(23, 17, 42, .28) 100%);
+  background: linear-gradient(180deg, transparent 72%, rgba(23, 17, 42, .28) 88%, transparent 100%);
 }
 
 .app-loading,
@@ -334,8 +335,10 @@ body.sheet-open .top-popover { visibility: hidden; pointer-events: none; }
 
 .bottom-nav {
   border-color: rgba(234, 207, 255, .37);
-  background: rgba(57, 43, 77, .9);
-  box-shadow: 0 18px 44px rgba(21, 12, 35, .34), inset 0 1px 0 rgba(255, 244, 255, .12);
+  background: rgba(57, 43, 77, .56);
+  box-shadow: 0 12px 32px rgba(21, 12, 35, .22), inset 0 1px 0 rgba(255, 244, 255, .12);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 .bottom-nav-button { color: #efe1fa; }
 .bottom-nav-button:active { background: rgba(229, 193, 255, .16); }
@@ -604,6 +607,18 @@ input[type="radio"] { accent-color: #c79bf2; }
 .report-bar-diaper { background: #e4c6f5; }
 
 @media (max-width: 560px) {
+  .app-shell > main { padding-bottom: calc(106px + env(safe-area-inset-bottom)); }
+  .bottom-nav {
+    position: absolute;
+    left: 50%;
+    right: auto;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 10px);
+    width: max-content;
+    max-width: calc(100% - 20px);
+    margin: 0;
+    background: rgba(57, 43, 77, .48);
+    transform: translateX(-50%);
+  }
   .nap-forecast-compact { width: min(100%, calc(100vw - 34px)); }
   .nap-forecast-compact-note { max-width: 92px; }
   .today-sleep-summary { width: min(100%, calc(100vw - 34px)); margin-top: -1px; }
