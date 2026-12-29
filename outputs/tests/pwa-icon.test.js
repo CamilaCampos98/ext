@@ -35,7 +35,7 @@ test('manifesto oferece ícones PNG e tela inicial usa a área segura', () => {
   assert.match(theme, /linear-gradient\(180deg, transparent 82%, #1b1830 100%\)/);
   assert.match(theme, /body::after\s*\{[^}]*transparent 100%/s);
   assert.equal(manifest.background_color, '#1b1830');
-  assert.match(theme, /\.app-shell > main\s*\{\s*padding-bottom:\s*calc\(106px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(theme, /\.bottom-nav\s*\{[^}]*position:\s*absolute;[^}]*background:\s*rgba\(57, 43, 77, \.48\)/s);
-  assert.match(theme, /@media \(max-width: 560px\)\s*\{\s*\.app-shell\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*padding-bottom:\s*0;/s);
+  assert.match(theme, /@media \(max-width: 560px\)\s*\{\s*\.app-shell\s*\{[^}]*position:\s*relative;[^}]*height:\s*auto;[^}]*overflow:\s*visible;/s);
+  assert.match(theme, /\.app-shell > main\s*\{[^}]*overflow-y:\s*visible;/s);
+  assert.match(theme, /\.bottom-nav\s*\{[^}]*position:\s*fixed;[^}]*background:\s*rgba\(57, 43, 77, \.48\)/s);
 });
