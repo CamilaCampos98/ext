@@ -34,6 +34,7 @@ body {
     radial-gradient(ellipse at 50% -12%, rgba(185, 145, 220, .48), transparent 48%),
     radial-gradient(ellipse at 85% 53%, rgba(126, 89, 174, .2), transparent 48%),
     linear-gradient(175deg, #352b4a 0%, #241d39 48%, #1b1830 100%);
+  background-color: #1b1830;
 }
 
 body::before {

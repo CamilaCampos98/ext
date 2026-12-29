@@ -31,4 +31,5 @@ test('manifesto oferece ícones PNG e tela inicial usa a área segura', () => {
   assert.match(html, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
   assert.match(html, /viewport-fit=cover/);
   assert.match(theme, /html,\s*body\s*\{[^}]*min-height:\s*100dvh;[^}]*background:/s);
+  assert.match(theme, /html,\s*body\s*\{[^}]*background-color:\s*#1b1830;/s);
 });
