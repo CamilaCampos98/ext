@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261230.v2";
+const APP_VERSION = "20261230.v4";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -3357,7 +3357,7 @@ function renderDayPlanner(prediction) {
   els.dayNowHand.setAttribute("y2", String(nowPoint.y));
   renderRingCenter(prediction, today);
   renderRingDayLabels(night);
-  renderNapForecast(plannedNaps, today.length + (state.activeNapStart ? 1 : 0));
+  renderNapForecast(plannedNaps, today.length + (state.activeNapStart ? 1 : 0), prediction);
   if (els.bedtimeSuggestion) {
     els.bedtimeSuggestion.textContent = minutesToTime(night.start);
   }
@@ -3494,14 +3494,23 @@ function renderNightPlanner() {
   if (els.dayLegend) els.dayLegend.innerHTML = "";
 }
 
-function renderNapForecast(plannedNaps, completedCount) {
+function renderNapForecast(plannedNaps, completedCount, prediction) {
   if (!els.napForecastCard || !els.napForecastLabel || !els.napForecastTime || !els.napForecastNote) return;
   const next = plannedNaps[0];
   els.napForecastCard.hidden = !next;
   if (!next) return;
   els.napForecastLabel.textContent = `${ordinalFeminine(completedCount + 1)} soneca`;
   els.napForecastTime.textContent = `${minutesToTime(next.start)}–${minutesToTime(next.end)}`;
-  els.napForecastNote.textContent = state.activeNapStart ? "Após acordar, recalcula" : "Janela provável";
+  const adaptive = prediction?.adaptive;
+  const awakeMinutes = Number.isFinite(adaptive?.awakeNow)
+    ? adaptive.awakeNow
+    : Math.max(0, nowMinutes() - (prediction?.lastWakeMinutes ?? nowMinutes()));
+  els.napForecastCard.dataset.sleepStage = state.activeNapStart ? "sleeping" : adaptive?.stage || "before";
+  els.napForecastNote.textContent = state.activeNapStart
+    ? "Após acordar, recalcula"
+    : `Acordada há ${formatDuration(awakeMinutes)}`;
+  els.napForecastCard.title = "Toque para abrir a previsão de sono";
+  els.napForecastCard.setAttribute("aria-label", `${els.napForecastLabel.textContent}, ${els.napForecastTime.textContent}. ${els.napForecastNote.textContent}. Toque para ver os detalhes da previsão de sono.`);
 }
 
 function renderNightRingCenter(startedAt, now, awakenings, feedings = []) {
@@ -4548,6 +4557,8 @@ function renderAdaptiveSleepSummary(prediction) {
   if (!els.adaptiveSleepSummary || !els.adaptiveSleepTrigger) return;
   els.adaptiveSleepSummary.hidden = false;
   els.adaptiveSleepTrigger.hidden = Boolean(els.napForecastCard && !els.napForecastCard.hidden);
+  els.adaptiveSleepTrigger.dataset.sleepStage = state.activeNapStart || state.activeNightStart
+    ? "sleeping" : prediction?.adaptive?.stage || "before";
   if (state.activeNapStart || state.activeNightStart) {
     const isNap = Boolean(state.activeNapStart);
     els.adaptiveSleepTriggerTitle.textContent = isNap ? "Soneca em andamento" : "Sono noturno em andamento";
@@ -4571,10 +4582,10 @@ function renderAdaptiveSleepSummary(prediction) {
   els.adaptiveSleepTriggerTitle.textContent = `Acordada há ${formatDuration(adaptive.awakeNow)}`;
   els.adaptiveSleepTriggerHint.textContent = stagePreview[adaptive.stage] || "Toque para ver a previsão";
   const stageLabels = {
-    before: "Ainda antes do aviso de observação",
-    possible: "🟡 Possível sono: observe os sinais",
-    probable: "🟢 Janela provável de sono",
-    prolonged: "🟠 Vigília acima do habitual: ofereça descanso se ela quiser"
+    before: "Antes do aviso de observação",
+    possible: "Possível sono: observe os sinais",
+    probable: "Janela provável de sono",
+    prolonged: "Vigília acima do habitual: ofereça descanso se ela quiser"
   };
   const comparison = Number.isFinite(adaptive.medianWake)
     ? `Mediana ${formatDuration(adaptive.medianWake)}`
@@ -4583,7 +4594,7 @@ function renderAdaptiveSleepSummary(prediction) {
   const night = adaptive.nightMinutes === null ? "Noite sem registro completo" : `Noite ${formatDuration(adaptive.nightMinutes)}`;
   els.adaptiveSleepSummary.innerHTML = `
     <strong>Acordada há ${escapeHtml(formatDuration(adaptive.awakeNow))}</strong>
-    <span>${escapeHtml(adaptive.stage === "prolonged" && adaptive.confidence === "baixa" ? "🟠 Vigília além da janela de referência: observe os sinais" : stageLabels[adaptive.stage])}</span>
+    <span class="adaptive-sleep-stage" data-sleep-stage="${escapeHtml(adaptive.stage)}"><i class="sleep-stage-dot" aria-hidden="true"></i>${escapeHtml(adaptive.stage === "prolonged" && adaptive.confidence === "baixa" ? "Vigília além da janela de referência: observe os sinais" : stageLabels[adaptive.stage])}</span>
     ${adaptive.recentSignal ? "<span>💜 Sinais registrados: reduza estímulos e ofereça colo, se ela quiser.</span>" : ""}
     <span>Observar ${escapeHtml(minutesToTime(adaptive.observeStart))} · Janela ${escapeHtml(minutesToTime(prediction.start))}–${escapeHtml(minutesToTime(prediction.end))}</span>
     <small>${escapeHtml(lastNap)} · ${escapeHtml(night)} · 24h ${escapeHtml(formatDuration(adaptive.sleep24))} · 48h ${escapeHtml(formatDuration(adaptive.sleep48))}</small>

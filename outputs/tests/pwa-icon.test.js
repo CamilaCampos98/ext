@@ -60,7 +60,7 @@ test('faixa da próxima soneca abre o pop-up e mantém acesso sem previsão', ()
   assert.match(html, /<button class="nap-forecast-compact" id="napForecastCard"[^>]*aria-controls="adaptiveSleepPopover"/);
   assert.match(app, /els\.napForecastCard\?\.addEventListener\("click", \(\) => toggleTopPopover\("adaptiveSleep"\)\)/);
   const forecast = { hidden: false, setAttribute(name, value) { this[name] = value; } };
-  const trigger = { hidden: true, setAttribute(name, value) { this[name] = value; } };
+  const trigger = { hidden: true, dataset: {}, setAttribute(name, value) { this[name] = value; } };
   const context = vm.createContext({
     els: {
       napForecastCard: forecast,
@@ -84,4 +84,44 @@ test('faixa da próxima soneca abre o pop-up e mantém acesso sem previsão', ()
   context.renderAdaptiveSleepSummary(null);
   assert.equal(trigger.hidden, false);
   assert.match(context.els.adaptiveSleepSummary.innerHTML, /previsão aparecerá/);
+});
+
+test('faixa da soneca mostra vigília, fase colorida e indicação de abertura', () => {
+  const forecast = { hidden: true, dataset: {}, setAttribute(name, value) { this[name] = value; } };
+  const els = {
+    napForecastCard: forecast,
+    napForecastLabel: { textContent: '' },
+    napForecastTime: { textContent: '' },
+    napForecastNote: { textContent: '' }
+  };
+  const context = vm.createContext({
+    els,
+    state: { activeNapStart: null },
+    ordinalFeminine: (number) => `${number}ª`,
+    minutesToTime: (minutes) => `${minutes}`,
+    formatDuration: (minutes) => `${minutes}min`,
+    nowMinutes: () => 771
+  });
+  const start = app.indexOf('function renderNapForecast(');
+  vm.runInContext(app.slice(start, app.indexOf('\nfunction renderNightRingCenter(', start)), context);
+  context.renderNapForecast([{ start: 843, end: 881 }], 1, {
+    lastWakeMinutes: 677,
+    adaptive: { awakeNow: 94, stage: 'possible' }
+  });
+  assert.equal(forecast.hidden, false);
+  assert.equal(els.napForecastNote.textContent, 'Acordada há 94min');
+  assert.equal(forecast.dataset.sleepStage, 'possible');
+  assert.match(forecast['aria-label'], /Toque para ver os detalhes/);
+  assert.match(theme, /\.nap-forecast-compact-note::after\s*\{[^}]*content:\s*"›"/);
+  for (const stage of ['possible', 'probable', 'prolonged']) {
+    assert.match(theme, new RegExp(`\\.nap-forecast-compact\\[data-sleep-stage="${stage}"\\] \\.nap-forecast-compact-note::before`));
+  }
+  assert.match(theme, /\.nap-forecast-compact-note::before\s*\{[^}]*background:\s*#71dda7/s);
+  assert.match(theme, /\[data-sleep-stage="possible"\] \.nap-forecast-compact-note::before\s*\{[^}]*background:\s*#f2cc6e/s);
+  assert.match(theme, /\[data-sleep-stage="prolonged"\] \.nap-forecast-compact-note::before\s*\{[^}]*background:\s*#f07581/s);
+  assert.match(app, /class="adaptive-sleep-stage" data-sleep-stage="\$\{escapeHtml\(adaptive\.stage\)\}"/);
+  context.state.activeNapStart = '2026-12-30T09:53:00';
+  context.renderNapForecast([{ start: 843, end: 881 }], 1, { adaptive: { awakeNow: 94, stage: 'possible' } });
+  assert.equal(forecast.dataset.sleepStage, 'sleeping');
+  assert.equal(els.napForecastNote.textContent, 'Após acordar, recalcula');
 });

@@ -24,12 +24,14 @@ test('perfil não duplica sono diurno e última noite da tela inicial', () => {
 
 test('faixa compacta mostra só a próxima janela e desaparece sem previsão', () => {
   const context = {
-    els: { napForecastCard: { hidden: true }, napForecastLabel: { textContent: '' },
+    els: { napForecastCard: { hidden: true, dataset: {}, setAttribute() {} }, napForecastLabel: { textContent: '' },
       napForecastTime: { textContent: '' },
       napForecastNote: { textContent: '' } },
     state: { activeNapStart: null },
     minutesToTime: (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
     ordinalFeminine: (number) => `${number}ª`,
+    formatDuration: (minutes) => `${minutes}min`,
+    nowMinutes: () => 711,
     escapeHtml: (value) => String(value)
   };
   vm.createContext(context);
@@ -39,11 +41,12 @@ test('faixa compacta mostra só a próxima janela e desaparece sem previsão', (
   context.renderNapForecast([
     { start: 715, end: 745, target: 730 },
     { start: 809, end: 839, target: 824 }
-  ], 0);
+  ], 0, { lastWakeMinutes: 651, adaptive: { awakeNow: 60, stage: 'possible' } });
   assert.equal(context.els.napForecastCard.hidden, false);
   assert.equal(context.els.napForecastLabel.textContent, '1ª soneca');
   assert.equal(context.els.napForecastTime.textContent, '11:55–12:25');
-  assert.equal(context.els.napForecastNote.textContent, 'Janela provável');
+  assert.equal(context.els.napForecastNote.textContent, 'Acordada há 60min');
+  assert.equal(context.els.napForecastCard.dataset.sleepStage, 'possible');
 
   context.renderNapForecast([], 0);
   assert.equal(context.els.napForecastCard.hidden, true);
