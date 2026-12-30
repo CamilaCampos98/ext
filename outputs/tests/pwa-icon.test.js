@@ -39,3 +39,15 @@ test('manifesto oferece ícones PNG e tela inicial usa a área segura', () => {
   assert.match(theme, /\.app-shell > main\s*\{[^}]*overflow-y:\s*visible;/s);
   assert.match(theme, /\.bottom-nav\s*\{[^}]*position:\s*fixed;[^}]*background:\s*rgba\(57, 43, 77, \.48\)/s);
 });
+
+test('previsão adaptativa compacta abre detalhes sem empurrar o resumo de hoje', () => {
+  const popoverStart = html.indexOf('id="adaptiveSleepPopover"');
+  const details = html.indexOf('id="adaptiveSleepSummary"');
+  const headerStart = html.indexOf('<header class="topbar">', popoverStart);
+  const trigger = html.indexOf('id="adaptiveSleepTrigger"');
+  const summary = html.indexOf('id="todaySleepSummaryTitle"');
+  assert.ok(popoverStart >= 0 && details > popoverStart && details < headerStart);
+  assert.ok(trigger > headerStart && trigger < summary);
+  assert.match(theme, /\.adaptive-sleep-trigger\s*\{[^}]*order:\s*3;[^}]*width:\s*min\(520px, calc\(100vw - 34px\)\)/s);
+  assert.match(theme, /\.adaptive-sleep-popover\s*\{[^}]*transform:\s*translate\(-50%, -50%\)/s);
+});

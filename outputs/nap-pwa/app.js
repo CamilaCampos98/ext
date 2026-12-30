@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261229.v7";
+const APP_VERSION = "20261230.v1";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -203,6 +203,10 @@ const els = {
   syncSheetData: document.querySelector("#syncSheetData"),
   assistantTopButton: document.querySelector("#assistantTopButton"),
   assistantPopover: document.querySelector("#assistantPopover"),
+  adaptiveSleepTrigger: document.querySelector("#adaptiveSleepTrigger"),
+  adaptiveSleepTriggerTitle: document.querySelector("#adaptiveSleepTriggerTitle"),
+  adaptiveSleepTriggerHint: document.querySelector("#adaptiveSleepTriggerHint"),
+  adaptiveSleepPopover: document.querySelector("#adaptiveSleepPopover"),
   stockAlertButton: document.querySelector("#stockAlertButton"),
   stockAlertPopover: document.querySelector("#stockAlertPopover"),
   stockExpiredAmount: document.querySelector("#stockExpiredAmount"),
@@ -790,9 +794,10 @@ function bindEvents() {
   }
   els.assistantTopButton?.addEventListener("click", () => toggleTopPopover("assistant"));
   els.stockAlertButton?.addEventListener("click", () => toggleTopPopover("stock"));
+  els.adaptiveSleepTrigger?.addEventListener("click", () => toggleTopPopover("adaptiveSleep"));
   document.querySelectorAll("[data-close-top-popover]").forEach((button) => button.addEventListener("click", () => toggleTopPopover(null)));
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".top-action-buttons, .top-popover")) toggleTopPopover(null);
+    if (!event.target.closest(".top-action-buttons, .top-popover, .adaptive-sleep-trigger")) toggleTopPopover(null);
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") toggleTopPopover(null);
@@ -1141,12 +1146,15 @@ function bindEvents() {
 function toggleTopPopover(which) {
   const assistant = els.assistantPopover;
   const stock = els.stockAlertPopover;
-  const target = which === "assistant" ? assistant : which === "stock" ? stock : null;
+  const adaptiveSleep = els.adaptiveSleepPopover;
+  const target = which === "assistant" ? assistant : which === "stock" ? stock : which === "adaptiveSleep" ? adaptiveSleep : null;
   const open = Boolean(target?.hidden);
   if (assistant) assistant.hidden = !(open && target === assistant);
   if (stock) stock.hidden = !(open && target === stock);
+  if (adaptiveSleep) adaptiveSleep.hidden = !(open && target === adaptiveSleep);
   els.assistantTopButton?.setAttribute("aria-expanded", String(Boolean(assistant && !assistant.hidden)));
   els.stockAlertButton?.setAttribute("aria-expanded", String(Boolean(stock && !stock.hidden)));
+  els.adaptiveSleepTrigger?.setAttribute("aria-expanded", String(Boolean(adaptiveSleep && !adaptiveSleep.hidden)));
 }
 
 async function fetchSheetJson(url, timeoutMs = SHEET_READ_TIMEOUT_MS) {
@@ -4535,13 +4543,24 @@ function renderAdaptiveSleepSummary(prediction) {
   if (els.openSleepSignals) {
     els.openSleepSignals.hidden = Boolean(state.activeNapStart || state.activeNightStart);
   }
-  if (!els.adaptiveSleepSummary) return;
+  if (!els.adaptiveSleepSummary || !els.adaptiveSleepTrigger) return;
   if (state.activeNapStart || state.activeNightStart || !prediction?.adaptive) {
     els.adaptiveSleepSummary.hidden = true;
+    els.adaptiveSleepTrigger.hidden = true;
+    if (els.adaptiveSleepPopover && !els.adaptiveSleepPopover.hidden) toggleTopPopover(null);
     return;
   }
   els.adaptiveSleepSummary.hidden = false;
+  els.adaptiveSleepTrigger.hidden = false;
   const adaptive = prediction.adaptive;
+  const stagePreview = {
+    before: `Observar a partir de ${minutesToTime(adaptive.observeStart)}`,
+    possible: "🟡 Possível sono: observe os sinais",
+    probable: `🟢 Janela provável ${minutesToTime(prediction.start)}–${minutesToTime(prediction.end)}`,
+    prolonged: "🟠 Vigília acima do habitual"
+  };
+  els.adaptiveSleepTriggerTitle.textContent = `Acordada há ${formatDuration(adaptive.awakeNow)}`;
+  els.adaptiveSleepTriggerHint.textContent = stagePreview[adaptive.stage] || "Toque para ver a previsão";
   const stageLabels = {
     before: "Ainda antes do aviso de observação",
     possible: "🟡 Possível sono: observe os sinais",
@@ -4549,17 +4568,17 @@ function renderAdaptiveSleepSummary(prediction) {
     prolonged: "🟠 Vigília acima do habitual: ofereça descanso se ela quiser"
   };
   const comparison = Number.isFinite(adaptive.medianWake)
-    ? `Mediana individual: ${formatDuration(adaptive.medianWake)} (${adaptive.samples7}/${adaptive.samples14}/${adaptive.samples30} registros em 7/14/30 dias; ${adaptive.sampleKind}).`
-    : "Ainda há poucos registros comparáveis; a previsão tem confiança baixa.";
-  const lastNap = adaptive.lastNapMinutes === null ? "Sem soneca anterior hoje" : `Última soneca: ${formatDuration(adaptive.lastNapMinutes)}`;
-  const night = adaptive.nightMinutes === null ? "Noite sem registro completo" : `Noite efetiva: ${formatDuration(adaptive.nightMinutes)}`;
+    ? `Mediana ${formatDuration(adaptive.medianWake)}`
+    : "Histórico ainda limitado";
+  const lastNap = adaptive.lastNapMinutes === null ? "Sem soneca hoje" : `Última soneca ${formatDuration(adaptive.lastNapMinutes)}`;
+  const night = adaptive.nightMinutes === null ? "Noite sem registro completo" : `Noite ${formatDuration(adaptive.nightMinutes)}`;
   els.adaptiveSleepSummary.innerHTML = `
     <strong>Acordada há ${escapeHtml(formatDuration(adaptive.awakeNow))}</strong>
     <span>${escapeHtml(adaptive.stage === "prolonged" && adaptive.confidence === "baixa" ? "🟠 Vigília além da janela de referência: observe os sinais" : stageLabels[adaptive.stage])}</span>
-    ${adaptive.recentSignal ? "<span>💜 Sinais registrados: você pode reduzir estímulos e oferecer colo, mesmo antes da janela.</span>" : ""}
-    <span>Observar a partir de ${escapeHtml(minutesToTime(adaptive.observeStart))} · janela ${escapeHtml(minutesToTime(prediction.start))}–${escapeHtml(minutesToTime(prediction.end))}</span>
-    <small>${escapeHtml(lastNap)} · ${escapeHtml(night)} · 24h: ${escapeHtml(formatDuration(adaptive.sleep24))} · 48h: ${escapeHtml(formatDuration(adaptive.sleep48))}</small>
-    <small>Confiança ${escapeHtml(adaptive.confidence)}. ${escapeHtml(comparison)} ${adaptive.incompleteRecent ? "Há registros recentes incompletos; confira os horários. " : ""}${adaptive.lastNapMinutes <= 45 ? "Soneca curta: a observação começa antes da janela, sem impor um horário para dormir." : "Use a janela como referência flexível."}</small>
+    ${adaptive.recentSignal ? "<span>💜 Sinais registrados: reduza estímulos e ofereça colo, se ela quiser.</span>" : ""}
+    <span>Observar ${escapeHtml(minutesToTime(adaptive.observeStart))} · Janela ${escapeHtml(minutesToTime(prediction.start))}–${escapeHtml(minutesToTime(prediction.end))}</span>
+    <small>${escapeHtml(lastNap)} · ${escapeHtml(night)} · 24h ${escapeHtml(formatDuration(adaptive.sleep24))} · 48h ${escapeHtml(formatDuration(adaptive.sleep48))}</small>
+    <small>Confiança ${escapeHtml(adaptive.confidence)} · ${escapeHtml(comparison)}${adaptive.incompleteRecent ? " · Confira registros recentes" : ""}</small>
   `;
 }
 

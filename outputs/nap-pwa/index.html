@@ -9,12 +9,12 @@
     <meta name="apple-mobile-web-app-title" content="Soneca">
     <meta name="description" content="PWA gratuita para organizar sonecas, janelas de sono e lembretes do bebê.">
     <title>Soneca</title>
-    <link rel="manifest" href="manifest.webmanifest?v=20261229.v7">
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261229.v7">
-    <link rel="icon" href="icon.svg?v=20261229.v7" type="image/svg+xml">
+    <link rel="manifest" href="manifest.webmanifest?v=20261230.v1">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261230.v1">
+    <link rel="icon" href="icon.svg?v=20261230.v1" type="image/svg+xml">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=1">
     <link rel="stylesheet" href="styles.css?v=20261222.v1">
-    <link rel="stylesheet" href="theme-lilac.css?v=20261229.v7">
+    <link rel="stylesheet" href="theme-lilac.css?v=20261230.v1">
   </head>
   <body class="is-loading">
     <div class="app-loading" id="appLoading" role="status" aria-live="polite">
@@ -43,13 +43,17 @@
         <div class="home-assistant-card">
           <span>Assistente</span>
           <p id="assistantInsight">Registre as sonecas para receber uma sugestão da rotina.</p>
-          <div class="adaptive-sleep-summary" id="adaptiveSleepSummary" aria-live="polite"></div>
           <button class="sleep-signals-open" id="openSleepSignals" type="button">😴 Estou percebendo sinais de sono</button>
           <button class="assistant-details-toggle" id="toggleAssistantDetails" type="button" aria-expanded="false" aria-controls="assistantDetails">
             <span>Como calculei</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="assistant-details" id="assistantDetails" hidden></div>
         </div>
+      </div>
+      <div class="top-popover adaptive-sleep-popover" id="adaptiveSleepPopover" role="dialog" aria-label="Previsão de sono" hidden>
+        <button class="top-popover-close" type="button" data-close-top-popover aria-label="Fechar">×</button>
+        <span class="adaptive-sleep-popover-title">Previsão de sono</span>
+        <div class="adaptive-sleep-summary" id="adaptiveSleepSummary" aria-live="polite" hidden></div>
       </div>
       <header class="topbar">
         <div>
@@ -90,6 +94,10 @@
             <span class="nap-forecast-compact-copy"><small id="napForecastLabel">Próxima soneca</small><strong id="napForecastTime">—</strong></span>
             <span class="nap-forecast-compact-note" id="napForecastNote">Janela provável</span>
           </div>
+          <button class="adaptive-sleep-trigger" id="adaptiveSleepTrigger" type="button" aria-controls="adaptiveSleepPopover" aria-expanded="false" hidden>
+            <span><strong id="adaptiveSleepTriggerTitle">Previsão de sono</strong><small id="adaptiveSleepTriggerHint">Toque para ver detalhes</small></span>
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+          </button>
           <section class="today-sleep-summary" aria-labelledby="todaySleepSummaryTitle">
             <h2 id="todaySleepSummaryTitle">Resumo de hoje</h2>
             <div class="today-sleep-summary-grid">
@@ -323,7 +331,7 @@
         </section>
 
         <footer class="app-version-footer main-version-footer" aria-label="Informações da versão">
-          <span class="app-version-badge" id="appVersion">20261229.v7</span>
+          <span class="app-version-badge" id="appVersion">20261230.v1</span>
         </footer>
       </main>
 
@@ -393,7 +401,7 @@
         <div class="app-update-card">
           <div>
             <span>Versão instalada</span>
-            <strong id="installedAppVersion">20261229.v7</strong>
+            <strong id="installedAppVersion">20261230.v1</strong>
           </div>
           <p id="appUpdateStatus">Verificando atualização...</p>
           <div class="app-update-actions">
@@ -989,6 +997,6 @@
     <script src="meal-schedule.js?v=20261207.v1" defer></script>
     <script src="adaptive-sleep.js?v=20261207.v4" defer></script>
     <script src="medications.js?v=20261222.v1" defer></script>
-    <script src="app.js?v=20261229.v7" defer></script>
+    <script src="app.js?v=20261230.v1" defer></script>
   </body>
 </html>
