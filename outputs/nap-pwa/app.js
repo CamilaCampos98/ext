@@ -1,6 +1,6 @@
 const STORAGE_KEY = "soneca-pwa-state-v1";
 const SYNC_META_KEY = "soneca-sync-meta-v1";
-const APP_VERSION = "20261230.v1";
+const APP_VERSION = "20261230.v2";
 const SleepCalculations = window.SonecaSleepCalculations;
 const AdaptiveSleep = window.SonecaAdaptiveSleep;
 const BabyAge = window.SonecaBabyAge;
@@ -794,10 +794,11 @@ function bindEvents() {
   }
   els.assistantTopButton?.addEventListener("click", () => toggleTopPopover("assistant"));
   els.stockAlertButton?.addEventListener("click", () => toggleTopPopover("stock"));
+  els.napForecastCard?.addEventListener("click", () => toggleTopPopover("adaptiveSleep"));
   els.adaptiveSleepTrigger?.addEventListener("click", () => toggleTopPopover("adaptiveSleep"));
   document.querySelectorAll("[data-close-top-popover]").forEach((button) => button.addEventListener("click", () => toggleTopPopover(null)));
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".top-action-buttons, .top-popover, .adaptive-sleep-trigger")) toggleTopPopover(null);
+    if (!event.target.closest(".top-action-buttons, .top-popover, .adaptive-sleep-trigger, .nap-forecast-compact")) toggleTopPopover(null);
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") toggleTopPopover(null);
@@ -1155,6 +1156,7 @@ function toggleTopPopover(which) {
   els.assistantTopButton?.setAttribute("aria-expanded", String(Boolean(assistant && !assistant.hidden)));
   els.stockAlertButton?.setAttribute("aria-expanded", String(Boolean(stock && !stock.hidden)));
   els.adaptiveSleepTrigger?.setAttribute("aria-expanded", String(Boolean(adaptiveSleep && !adaptiveSleep.hidden)));
+  els.napForecastCard?.setAttribute("aria-expanded", String(Boolean(adaptiveSleep && !adaptiveSleep.hidden)));
 }
 
 async function fetchSheetJson(url, timeoutMs = SHEET_READ_TIMEOUT_MS) {
@@ -4514,6 +4516,7 @@ function renderInsights(prediction) {
   const nightSleep = nightSleepInLast24Hours();
   const goals = sleepGoalsForAge(currentBabyAgeMonths());
   els.napCount.textContent = String(napsToday().length);
+  renderAdaptiveSleepSummary(prediction);
   if (els.assistantInsight) {
     renderAssistantInsight(assistantSuggestion(prediction, daySleep, nightSleep, goals), prediction);
     renderAssistantCalculationDetails(prediction, daySleep, nightSleep, goals);
@@ -4523,7 +4526,6 @@ function renderInsights(prediction) {
 function renderAssistantInsight(message, prediction) {
   if (!els.assistantInsight) return;
   const insight = assistantInsightParts(message, prediction);
-  renderAdaptiveSleepSummary(prediction);
   let pumpingLine = "";
   if (pumpingPlanIsActive() && window.PumpingCalculations) {
     const availability = PumpingCalculations.recommendationAvailability(state.feedings, state.pumpings, new Date());
@@ -4544,14 +4546,21 @@ function renderAdaptiveSleepSummary(prediction) {
     els.openSleepSignals.hidden = Boolean(state.activeNapStart || state.activeNightStart);
   }
   if (!els.adaptiveSleepSummary || !els.adaptiveSleepTrigger) return;
-  if (state.activeNapStart || state.activeNightStart || !prediction?.adaptive) {
-    els.adaptiveSleepSummary.hidden = true;
-    els.adaptiveSleepTrigger.hidden = true;
-    if (els.adaptiveSleepPopover && !els.adaptiveSleepPopover.hidden) toggleTopPopover(null);
+  els.adaptiveSleepSummary.hidden = false;
+  els.adaptiveSleepTrigger.hidden = Boolean(els.napForecastCard && !els.napForecastCard.hidden);
+  if (state.activeNapStart || state.activeNightStart) {
+    const isNap = Boolean(state.activeNapStart);
+    els.adaptiveSleepTriggerTitle.textContent = isNap ? "Soneca em andamento" : "Sono noturno em andamento";
+    els.adaptiveSleepTriggerHint.textContent = "Toque para ver a previsão";
+    els.adaptiveSleepSummary.innerHTML = `<strong>${isNap ? "Soneca em andamento" : "Sono noturno em andamento"}</strong><span>A próxima previsão será calculada após o despertar.</span>`;
     return;
   }
-  els.adaptiveSleepSummary.hidden = false;
-  els.adaptiveSleepTrigger.hidden = false;
+  if (!prediction?.adaptive) {
+    els.adaptiveSleepTriggerTitle.textContent = "Previsão de sono";
+    els.adaptiveSleepTriggerHint.textContent = "Aguardando dados da rotina";
+    els.adaptiveSleepSummary.innerHTML = "<span>A previsão aparecerá quando os dados de sono estiverem disponíveis.</span>";
+    return;
+  }
   const adaptive = prediction.adaptive;
   const stagePreview = {
     before: `Observar a partir de ${minutesToTime(adaptive.observeStart)}`,

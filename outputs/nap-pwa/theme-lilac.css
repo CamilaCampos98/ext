@@ -223,6 +223,8 @@ body.sheet-open .top-popover { visibility: hidden; pointer-events: none; }
   text-align: left;
 }
 .nap-forecast-compact[hidden] { display: none; }
+.nap-forecast-compact { cursor: pointer; }
+.nap-forecast-compact:focus-visible { outline: 2px solid #f3dbff; outline-offset: 2px; }
 .nap-forecast-symbol { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; background: rgba(224, 192, 255, .16); color: #efdcff; }
 .nap-forecast-compact-copy { min-width: 0; display: grid; gap: 1px; }
 .nap-forecast-compact-copy small { color: #d7c1e8; font-size: .64rem; text-transform: capitalize; }

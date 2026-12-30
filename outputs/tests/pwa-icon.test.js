@@ -2,12 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const base = path.join(__dirname, '..', 'nap-pwa');
 const html = fs.readFileSync(path.join(base, 'index.html'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(base, 'manifest.webmanifest'), 'utf8'));
 const serviceWorker = fs.readFileSync(path.join(base, 'sw.js'), 'utf8');
 const theme = fs.readFileSync(path.join(base, 'theme-lilac.css'), 'utf8');
+const app = fs.readFileSync(path.join(base, 'app.js'), 'utf8');
 
 function pngSize(filename) {
   const bytes = fs.readFileSync(path.join(base, filename));
@@ -50,4 +52,36 @@ test('previsão adaptativa compacta abre detalhes sem empurrar o resumo de hoje'
   assert.ok(trigger > headerStart && trigger < summary);
   assert.match(theme, /\.adaptive-sleep-trigger\s*\{[^}]*order:\s*3;[^}]*width:\s*min\(520px, calc\(100vw - 34px\)\)/s);
   assert.match(theme, /\.adaptive-sleep-popover\s*\{[^}]*transform:\s*translate\(-50%, -50%\)/s);
+  assert.match(app, /function renderInsights\(prediction\)\s*\{[\s\S]*?renderAdaptiveSleepSummary\(prediction\);/);
+  assert.match(app, /els\.adaptiveSleepTrigger\.hidden = Boolean\(els\.napForecastCard && !els\.napForecastCard\.hidden\);/);
+});
+
+test('faixa da próxima soneca abre o pop-up e mantém acesso sem previsão', () => {
+  assert.match(html, /<button class="nap-forecast-compact" id="napForecastCard"[^>]*aria-controls="adaptiveSleepPopover"/);
+  assert.match(app, /els\.napForecastCard\?\.addEventListener\("click", \(\) => toggleTopPopover\("adaptiveSleep"\)\)/);
+  const forecast = { hidden: false, setAttribute(name, value) { this[name] = value; } };
+  const trigger = { hidden: true, setAttribute(name, value) { this[name] = value; } };
+  const context = vm.createContext({
+    els: {
+      napForecastCard: forecast,
+      adaptiveSleepTrigger: trigger,
+      adaptiveSleepTriggerTitle: { textContent: '' },
+      adaptiveSleepTriggerHint: { textContent: '' },
+      adaptiveSleepSummary: { hidden: true, innerHTML: '' },
+      adaptiveSleepPopover: { hidden: true }
+    },
+    state: { activeNapStart: '2026-12-30T09:53:00', activeNightStart: null }
+  });
+  vm.runInContext(app.slice(app.indexOf('function toggleTopPopover('), app.indexOf('\nasync function fetchSheetJson(', app.indexOf('function toggleTopPopover('))), context);
+  vm.runInContext(app.slice(app.indexOf('function renderAdaptiveSleepSummary('), app.indexOf('\nfunction saveSleepSignals(', app.indexOf('function renderAdaptiveSleepSummary('))), context);
+  context.renderAdaptiveSleepSummary(null);
+  assert.equal(trigger.hidden, true);
+  context.toggleTopPopover('adaptiveSleep');
+  assert.equal(context.els.adaptiveSleepPopover.hidden, false);
+  assert.equal(forecast['aria-expanded'], 'true');
+  context.state.activeNapStart = null;
+  forecast.hidden = true;
+  context.renderAdaptiveSleepSummary(null);
+  assert.equal(trigger.hidden, false);
+  assert.match(context.els.adaptiveSleepSummary.innerHTML, /previsão aparecerá/);
 });
